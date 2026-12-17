@@ -625,11 +625,11 @@ Click the **`>_`** icon in the top-right masthead to open the Web Terminal. The 
 ## Step 7.2: Clone the Workshop Repository
 
 ```bash
-git clone -b rhoai-3.5-maas-workshop https://github.com/cbtham/Red-Hat-AI-Workshop.git
+git clone https://github.com/gymnatics/Red-Hat-Inference-Workshop.git
 ```
 
 ```bash
-cd Red-Hat-AI-Workshop
+cd Red-Hat-Inference-Workshop
 ```
 
 ## Step 7.3: Set Your Namespace

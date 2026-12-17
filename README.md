@@ -7,8 +7,8 @@ A hands-on workshop (about 2 hours) on Red Hat OpenShift AI (RHOAI) 3.5. Partici
 Participants follow the guide in the OpenShift AI dashboard first. In Part 7 they clone this repo in the OpenShift Web Terminal:
 
 ```bash
-git clone -b rhoai-3.5-maas-workshop https://github.com/cbtham/Red-Hat-AI-Workshop.git
-cd Red-Hat-AI-Workshop
+git clone https://github.com/gymnatics/Red-Hat-Inference-Workshop.git
+cd Red-Hat-Inference-Workshop
 ```
 
 See [RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md](RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md) for the full workshop guide.

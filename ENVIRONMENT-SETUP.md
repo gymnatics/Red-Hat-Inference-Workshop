@@ -104,8 +104,8 @@ Use a terminal on your own laptop: macOS, Linux, or WSL on Windows. **Don't use 
 3. **Get this repo:**
 
    ```bash
-   git clone -b rhoai-3.5-maas-workshop https://github.com/cbtham/Red-Hat-AI-Workshop.git
-   cd Red-Hat-AI-Workshop
+   git clone https://github.com/gymnatics/Red-Hat-Inference-Workshop.git
+   cd Red-Hat-Inference-Workshop
    ```
 
    Run every command in this guide from this folder.
