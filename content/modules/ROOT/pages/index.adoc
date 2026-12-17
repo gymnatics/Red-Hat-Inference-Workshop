@@ -1,0 +1,114 @@
+= Red Hat OpenShift AI: Model Deployment and Models-as-a-Service Workshop
+:navtitle: Introduction
+
+ifeval::["{feature_maturity}" == "TP"]
+WARNING: This lab uses a *Technology Preview* feature. Technology Preview features are not
+supported with Red Hat production service-level agreements (SLAs) and might not be
+functionally complete.
+endif::[]
+ifeval::["{feature_maturity}" == "DP"]
+WARNING: This lab uses a *Developer Preview* feature. Developer Preview features are provided
+as-is, with no support and no guarantee of future availability.
+endif::[]
+
+Serve a Red Hat validated LLM on one GPU, try it safely, then hand it to applications as a governed, rate-limited service with API keys.
+
+This hands-on workshop runs on Red Hat OpenShift AI (RHOAI) {rhoai_version}. You deploy *gemma-4-E4B-it* in your own project and try it in the AI Playground with chat, tool calls through an MCP server, and retrieval-augmented generation (RAG). Then you publish the same deployment through *Models-as-a-Service (MaaS)*, create a subscription with a token rate limit and an API key, and connect *Open WebUI* to the MaaS endpoint the way any application would.
+
+NOTE: The AI Playground and AI asset endpoints are *Technology Preview* features in RHOAI {rhoai_version}, and the dashboard labels them that way. Technology Preview features are not supported with Red Hat production service-level agreements (SLAs) and might not be functionally complete.
+
+The lab progresses through these tasks:
+
+. Log in to OpenShift AI, open the Web Terminal and create your project `userN`.
+. Deploy `{model_name}` as an LLM inference service on one GPU with the `{hardware_profile}` hardware profile.
+. Chat with it in the AI Playground, let it call cluster tools through the shared OpenShift MCP Server, and ground its answers in a document.
+. Publish the deployment as MaaS and create your own subscription with a token limit.
+. Create an API key and call the model through the MaaS gateway from the Playground and from the command line.
+. Deploy Open WebUI in your project and connect it to MaaS with your key.
+. Optional: watch the instructor's observability demo.
+
+== Learning objectives
+
+By the end of the lab you will be able to:
+
+* Create a project in OpenShift AI and deploy a Red Hat validated model from its OCI image as an LLM inference service.
+* Explain what the hardware profile, the accelerator configuration and the vLLM runtime arguments decide.
+* Use the AI Playground for chat, MCP tool calls and RAG, and read the evidence each one leaves (tool response, citations).
+* Publish a deployment as Models-as-a-Service without restarting it, and govern it with a subscription and a token rate limit.
+* Create and revoke a MaaS API key, and call the model with it from any OpenAI-compatible client.
+* Connect a third-party application (Open WebUI) to MaaS with nothing more than a base URL and an API key.
+
+== How to run the lab
+
+Each exercise names the state to change, the evidence to inspect, and the
+result that must be verified. Do not treat command completion as proof.
+Compare the observed resource, status or answer with the stated expected
+result before continuing. Facilitators: see
+xref:92-facilitator-guide.adoc[Facilitator Guide].
+
+Throughout this guide you see `userN`. *Replace N with your assigned user number.* If you are user 5, your username and your project name are both `user5`, and your subscription is `basic subscription user5`. No dash and no leading zero: user 5 is `user5`, user 12 is `user12`. Commands in the Web Terminal fill your user in for you with `$(oc whoami)`.
+
+== Lab map
+
+[cols="1,3,1",options="header"]
+|===
+| Module | Outcome | Time
+
+| 1. Access OpenShift AI and create your project
+| Logged in, Web Terminal open, project `userN` exists
+| 10 min
+
+| 2. Deploy gemma-4-E4B-it
+| LLM inference service Ready on one GPU
+| 20 min
+
+| 3. Try the model in the AI Playground
+| Chat, MCP tool calls and RAG answers
+| 20 min
+
+| 4. Publish as Models-as-a-Service
+| MaaS endpoint plus your subscription (Ready, 10,000 tokens per minute)
+| 15 min
+
+| 5. API keys and the MaaS endpoint
+| Key created; Playground and CLI call MaaS; 401 without a key
+| 10 min
+
+| 6. Connect Open WebUI to MaaS
+| Open WebUI chat and RAG through MaaS
+| 25 min
+
+| 7. Observability (optional, instructor demo)
+| Dashboard metrics for the deployment
+| 10 min
+|===
+
+*Total:* about 100 minutes hands-on, plus the optional 10-minute demo.
+
+== Technical model
+
+[cols="1,3",options="header"]
+|===
+| Layer | What it does
+
+| Your project
+| A Kubernetes namespace `userN` that holds your model, your Playground and your Open WebUI.
+
+| LLM inference service
+| KServe creates an `LLMInferenceService` that runs vLLM on one GPU and serves `{model_name}` from its modelcar image.
+
+| AI Playground
+| A Llama Stack server in your project calls the model, the shared OpenShift MCP Server for tools, and a vector store for RAG.
+
+| Models-as-a-Service
+| The model's route moves to the MaaS gateway, where Red Hat Connectivity Link checks the API key and counts tokens against your subscription.
+
+| Open WebUI
+| An ordinary OpenAI-compatible client in your project that reaches the model only through the MaaS gateway with your API key.
+|===
+
+No single layer gives you a governed model service. The deployment serves tokens but checks nobody. The Playground is convenient but has no access control. MaaS adds identity (the API key), entitlement (the subscription's model list) and quota (the token rate limit) in front of the same running model, without redeploying it.
+
+== Start here
+
+Read xref:01-overview.adoc[Overview], then check your access in xref:02-details.adoc[Prerequisites].

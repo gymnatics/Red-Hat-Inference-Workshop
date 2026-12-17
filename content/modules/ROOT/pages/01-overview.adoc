@@ -1,0 +1,93 @@
+= Overview
+:navtitle: Overview
+
+== Control questions
+
+Each module answers one of these with evidence you observe yourself:
+
+* *Can I serve a validated LLM on OpenShift AI without handling storage credentials or model files?* Module 2 deploys it from an OCI image in the Red Hat registry.
+* *Can my team try the model, including tools and our own documents, before any application depends on it?* Module 3 uses the AI Playground for chat, MCP tool calls and RAG.
+* *Can I put access control and a usage limit in front of a running model without redeploying it?* Module 4 publishes it as MaaS and attaches a subscription with a token rate limit.
+* *How does an application get access, and what happens without it?* Module 5 creates an API key and shows the 401 a request without one gets.
+* *Does an off-the-shelf application work against it?* Module 6 connects Open WebUI with only a base URL and an API key.
+
+== The stack
+
+[cols="1,2,3",options="header"]
+|===
+| Layer | Component | Responsibility
+
+| User interface
+| OpenShift AI dashboard
+| Projects, the deploy wizard, Gen AI studio (AI asset endpoints, Playground, API keys) and Settings > MaaS governance.
+
+| Model serving
+| KServe `LLMInferenceService` with vLLM
+| Runs `{model_name}` on one GPU, chosen through the `{hardware_profile}` hardware profile and the vLLM accelerator configuration.
+
+| Try-out
+| AI Playground on Llama Stack
+| Chat, system prompt, RAG over uploaded files, and tool calls to registered MCP servers.
+
+| Tools
+| OpenShift MCP Server (shared, read-only)
+| Lets the model list pods, events and other cluster resources through the Model Context Protocol.
+
+| Governance
+| Models-as-a-Service (`maas-api`), Red Hat Connectivity Link (Authorino for API-key auth, Limitador for token rate limits) and Gateway API
+| One shared MaaS endpoint, API keys tied to a subscription, a token limit per model in each subscription.
+
+| Application
+| Open WebUI v0.9.0, deployed by you
+| A chat client that reaches the model only through MaaS with your API key.
+|===
+
+== The one distinction to understand: AI asset endpoint versus MaaS endpoint
+
+The same running model can be reached two ways in this workshop.
+
+* The *AI asset endpoint* you create in Module 2 is a project-local route on the inference gateway (`openshift-ai-inference`). Token authentication is off, so anything that can reach the URL can use the model. It exists so the AI Playground can call the model.
+* The *MaaS endpoint* you create in Module 4 is one shared URL on the MaaS gateway (`maas-default-gateway`) for every published model. A request needs an API key, the key belongs to exactly one subscription, and the subscription decides which models the key may call and how many tokens per minute.
+
+Publishing as MaaS moves the route from the first gateway to the second. The model pod is not restarted, and the old AI asset URL stops answering. Everything from Module 4 on goes through MaaS.
+
+== Lab progression
+
+=== 1. Access OpenShift AI and create your project
+
+Log in to the dashboard, open the OpenShift Web Terminal for the read-back commands, and create your project `userN`.
+
+=== 2. Deploy gemma-4-E4B-it
+
+Use the deploy wizard to serve the modelcar image as an LLM inference service on one GPU, with tool calling turned on and an AI asset endpoint for the Playground.
+
+=== 3. Try the model in the AI Playground
+
+Chat, connect the OpenShift MCP Server so the model can answer with live cluster data, then ground answers in a short company handbook with RAG.
+
+=== 4. Publish as Models-as-a-Service
+
+Edit the deployment to publish it as MaaS, then create `basic subscription userN` with a limit of 10,000 tokens per minute. A request without a key gets 401.
+
+=== 5. API keys and the MaaS endpoint
+
+Create an API key for your subscription, reconnect the Playground through MaaS, and call the model with `curl`. Optionally lower the limit to see a 429.
+
+=== 6. Connect Open WebUI to MaaS
+
+Deploy Open WebUI in your project, add the MaaS connection with your key, then chat and use RAG through MaaS.
+
+=== 7. Observability (optional)
+
+The instructor shows the deployment's metrics in the dashboard and the console.
+
+== Interpretation guardrails
+
+* Attendees are *cluster-admin* and members of `rhods-admins` by facilitator decision, for convenience. The lab therefore makes no claim about tenant isolation: you can see other attendees' projects and subscriptions. The xref:92-facilitator-guide.adoc#stricter-alternative[Facilitator Guide] describes a tested stricter setup.
+* One small model on one L4 GPU per attendee shows how the pieces fit. It is not a throughput or latency benchmark.
+* A token rate limit protects shared GPUs from runaway clients. MaaS counts usage after each response, so the request that crosses the limit still succeeds and the next one is blocked.
+* The Playground runs without token authentication in Module 2 because in RHOAI {rhoai_version} it cannot call a deployment that requires a token. MaaS API keys secure the model from Module 4 on.
+
+See xref:91-reference.adoc#not-proven[What this lab does not prove] for the full list.
+
+Continue with xref:02-details.adoc[Prerequisites].

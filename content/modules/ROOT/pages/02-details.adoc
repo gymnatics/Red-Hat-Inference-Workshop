@@ -1,0 +1,74 @@
+= Prerequisites
+:navtitle: Prerequisites
+
+== What you need
+
+[cols="1,3",options="header"]
+|===
+| If you are… | You need
+
+| Every participant
+| A web browser (Chrome or Firefox recommended), your username `userN` and password, and the OpenShift AI dashboard and OpenShift Console URLs from your instructor's handout. Nothing to install: every command runs in the OpenShift Web Terminal, which comes with `oc`, `git` and `sed`.
+
+| The facilitator
+| A cluster prepared with the xref:92-facilitator-guide.adoc[Facilitator Guide]: one free GPU per participant, Models-as-a-Service, the inference gateway, the shared MCP server and the Web Terminal operator.
+|===
+
+Provided by the facilitator:
+
+* An OpenShift 4.20 or later cluster with Red Hat OpenShift AI {rhoai_version}.x, including Models-as-a-Service and its dependency Red Hat Connectivity Link. This guide was verified on RHOAI 3.5.4.
+* One free NVIDIA GPU per participant (the reference setup uses one NVIDIA L4 per node).
+* A GPU hardware profile named `{hardware_profile}`.
+* The gateway `openshift-ai-inference` for deployments that are not published as MaaS.
+* A shared, read-only OpenShift MCP Server registered as *OpenShift-MCP-Server*.
+* A "premium subscription" placeholder, an *Open WebUI* tile per attendee under *Applications > Enabled*, and the Web Terminal operator.
+* Your user `userN` in the `rhods-admins` group, with cluster-admin rights (see the note below).
+
+IMPORTANT: In this workshop every attendee is cluster-admin, by facilitator decision. That makes some steps simpler, for example the Web Terminal and the MaaS gateway lookup, but it also means you can see, and could change, other attendees' work and shared platform settings. Work only in your own project `userN` and on your own `basic subscription userN`.
+
+== Verify the tools
+
+The Showroom terminal is off for this workshop: commands run as your own user in the OpenShift Web Terminal, which you open in xref:03-module-01-access-project.adoc[Module 1]. You do not need `oc` on your laptop.
+
+Before Module 1, check the GUI side:
+
+. Open the *OpenShift AI dashboard URL* from the handout. You are redirected to a login page.
+. Pick the login provider your instructor names (for example `rhbk`) and log in as `userN`.
+. Open the *OpenShift Console URL* from the handout in another tab. If it asks you to log in, use the same `userN`.
+
+Expected result: both URLs open after one login as `userN`. The dashboard shows a left sidebar with *Projects*, *AI hub* and *Gen AI studio*. This proves your account and the identity provider work. The CLI pre-flight is the first part of Module 1, Exercise 2.
+
+== Access details
+
+[cols="1,2",options="header"]
+|===
+| Setting | Value
+
+| OpenShift AI dashboard
+| From the handout (different for every cluster)
+
+| OpenShift Console
+| From the handout
+
+| Login provider
+| From the handout (`rhbk` on RHDP)
+
+| Username and project name
+| `userN`
+
+| Password
+| From the handout or the workshop registration page
+
+| Your subscription (Module 4)
+| `basic subscription userN`
+
+| Model deployment name
+| `{model_name}`
+
+| Workshop repository
+| link:{repo_url}[{repo_url}^]
+|===
+
+*Write your user number here:* `user____`
+
+Proceed to xref:03-module-01-access-project.adoc[Module 1: Access OpenShift AI and create your project].

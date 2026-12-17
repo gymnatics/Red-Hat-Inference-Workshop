@@ -2,6 +2,20 @@
 
 A hands-on workshop (about 2 hours) on Red Hat OpenShift AI (RHOAI) 3.5. Participants create their own project, deploy gemma-4-E4B-it in it, try it in the AI Playground (chat, MCP tool calling, RAG), publish it as Models-as-a-Service (MaaS) with a subscription and an API key, and then connect Open WebUI to the MaaS endpoint.
 
+## Follow the workshop
+
+**Workshop guide: https://gymnatics.github.io/Red-Hat-Inference-Workshop**
+
+The guide is an Antora/Showroom site built from `content/`. That site is the primary way to follow the workshop; `RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md` is a Markdown copy that will be removed in a future release. Facilitators: see the site's *Facilitator Guide* page.
+
+To build the site locally (Node.js 22):
+
+```bash
+npm ci && npm run build
+```
+
+Then open `www/index.html` in your browser. `bash scripts/check-lab.sh --draft` checks the lab contract after a build (without `--draft` it also fails on steps not yet verified live).
+
 ## Quick Start
 
 Participants follow the guide in the OpenShift AI dashboard first. In Part 7 they clone this repo in the OpenShift Web Terminal:
@@ -26,7 +40,10 @@ See [RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md](RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md) for
 | `manifests/instructor/` | The pieces the setup script applies (inference gateway, Web Terminal operator and per-attendee terminals, shared OpenShift MCP Server, premium subscription placeholder, Open WebUI dashboard tiles, model image pre-pull) |
 | `manifests/mcp-server.yaml` | Per-project MCP server (reference only, not used in the current flow) |
 | `manifests/llamastack.yaml` | LlamaStack deployment (reference only, not used in the current flow) |
-| `images/` | Screenshots for the guide (`images/maas/` for the current flow) |
+| `content/` | The Showroom (Antora) guide: pages in `content/modules/ROOT/pages/`, navigation in `nav.adoc` |
+| `content/modules/ROOT/assets/images/` | Screenshots for the guide (`maas/` for the current flow, `setup/` for the RHDP order) |
+| `site.yml`, `ui-config.yml`, `package.json` | Antora playbook, Showroom layout (no terminal, no tabs), build scripts |
+| `scripts/check-lab.sh` | Lab contract checks run after the build |
 
 ## Workshop Flow
 

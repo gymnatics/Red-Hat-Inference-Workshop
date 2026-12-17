@@ -1,0 +1,282 @@
+= Module 6: Connect Open WebUI to MaaS
+:navtitle: Open WebUI
+
+The point of a governed model service is that teams can plug in the tools they already like without asking the platform team for a custom integration. *Does an off-the-shelf application work against my governed model with nothing more than a URL and a key?*
+
+In this module you deploy *Open WebUI*, a self-hosted chat interface similar to ChatGPT, in your project, and point it at MaaS with your API key, just like any other application would.
+
+.New to Open WebUI?
+[%collapsible]
+====
+* *Open WebUI* — an open-source, self-hosted chat interface that talks to any OpenAI-compatible API.
+* *Connection* — an Open WebUI setting with a base URL and a key; each connection adds the models its key can see.
+* *Route* — the OpenShift object that gives a service an external HTTPS URL.
+* *Built-in RAG* — Open WebUI embeds uploaded files with a small local model and retrieves the relevant chunks for each question.
+====
+
+== Technical context
+
+The request path in this module:
+
+[cols="1,1,2",options="header"]
+|===
+| From | To | What is checked
+
+| You (browser)
+| Open WebUI (your project, Route)
+| Nothing: authentication is disabled for the workshop
+
+| Open WebUI
+| MaaS gateway, with your `sk-oai-` key
+| The key, its subscription, the model, the token limit
+
+| MaaS gateway
+| Your model (GPU)
+| Nothing more; the gateway already decided
+|===
+
+Open WebUI is one Deployment with its own storage. The manifest `manifests/open-webui.yaml` in the workshop repository contains a placeholder `+${NAMESPACE}+`, which you replace with your project name with `sed` before applying it. Open WebUI's model list comes from `/v1/models` on the connection, so it shows only the models your key's subscription includes.
+
+== Learning objectives
+
+* Deploy an application into your project from a manifest in the Web Terminal.
+* Connect Open WebUI to MaaS with a base URL and an API key, and verify the connection.
+* Chat and use RAG through MaaS from a third-party application.
+
+== Exercise 1: Clone the workshop repository and set your namespace
+
+Return to the OpenShift Console tab and the Web Terminal you opened in Module 1. If the pane is closed, click *>_* again; if it shows *Initialize terminal*, click *Start*. The terminal starts in the `openshift-terminal` project, which is fine: every command names your project.
+
+[source,bash,role="execute",subs="attributes+"]
+----
+git clone {repo_url}.git
+cd Red-Hat-Inference-Workshop
+----
+
+Expected result: `git` prints `Cloning into 'Red-Hat-Inference-Workshop'...` and the prompt is now in that folder. This proves the terminal can fetch the manifests you apply next.
+
+Your project has the same name as your user, so the terminal can fill it in for you:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+export NAMESPACE=$(oc whoami)
+echo $NAMESPACE
+----
+
+Expected result: it prints your own user, for example `user5`. This proves the next commands deploy into your project. If it prints something else, set it yourself, for example `export NAMESPACE=user5`.
+
+== Exercise 2: Deploy Open WebUI
+
+The manifest creates five resources:
+
+* *ConfigMap*: base configuration (no model connection; you add it yourself)
+* *PersistentVolumeClaim*: 2Gi of storage for Open WebUI data
+* *Deployment*: the Open WebUI container (v0.9.0)
+* *Service*: internal access on port 8080
+* *Route*: an external HTTPS URL for your browser
+
+[source,bash,role="execute"]
+----
+sed "s/\${NAMESPACE}/$NAMESPACE/g" manifests/open-webui.yaml | oc apply -f -
+----
+
+Expected result: five lines ending in `created`, one for each resource above. This proves the manifest was rendered for your project and accepted by the API server.
+
+Wait for it to start:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc rollout status deployment/open-webui -n $NAMESPACE --timeout=180s
+----
+
+Expected result: after about a minute, `deployment "open-webui" successfully rolled out`. This proves the Open WebUI pod is running in your project.
+
+image::maas/29-terminal-deploy-owui.jpg[Web Terminal showing five resources created and the rollout succeeding]
+
+== Exercise 3: Open Open WebUI and add the MaaS connection
+
+=== Open Open WebUI
+
+In the OpenShift AI dashboard, go to *Applications > Enabled*. Find the *Open WebUI* tile whose description starts with *your* `userN:` (everyone's tiles are listed) and click *Open application*:
+
+image::maas/34-enabled-open-webui-tile.jpg[Applications > Enabled with an Open WebUI tile whose description starts with userN:]
+
+Or print the URL in the terminal:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+echo "https://$(oc get route open-webui -n $NAMESPACE -o jsonpath='{.spec.host}')"
+----
+
+Expected result: an `https://open-webui-…` URL in your project. This proves the Route exists and gives you the address to open.
+
+Open the URL in a new browser tab. Authentication is disabled for the workshop, so you go straight to the chat page. If a *What's New* dialog appears, click *Okay, Let's Go!*.
+
+WARNING: Open only your own Open WebUI. Without a login, anyone who opens your URL can chat with your API key, and everything you configure there is shared. Don't upload anything confidential.
+
+=== Add the MaaS connection with your API key
+
+First, get the MaaS base URL for Open WebUI. It's the MaaS endpoint from Module 5 plus `/v1`:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+echo "https://$(oc get gateway maas-default-gateway -n openshift-ingress -o jsonpath='{.spec.listeners[0].hostname}')/v1"
+----
+
+Expected result: `https://` followed by your cluster's MaaS host and `/v1`. This is the base URL every OpenAI-compatible client uses. Copy the whole line.
+
+TIP: `./show-urls.sh` in the repository folder prints the Open WebUI URL, the MaaS base URL and your model ID in one go.
+
+Now, in Open WebUI:
+
+. Click the *profile icon* (bottom-left corner), then *Admin Panel*.
+. Click *Settings*, then *Connections*.
+. Under *OpenAI API*, on the *Manage OpenAI API Connections* row, click *+* (Add Connection) at the far right.
+. Fill in:
++
+[cols="1,3",options="header"]
+|===
+| Field | Value
+
+| *URL*
+| The URL the command above printed (it ends in `/v1`)
+
+| *Auth*
+| `Bearer`, then paste your *`sk-oai-` API key* from Module 5 into the field next to it
+
+| *Model IDs*
+| Leave empty (Open WebUI lists every model your key can use)
+|===
++
+image::maas/30-owui-add-connection.jpg[Open WebUI Add Connection dialog with the MaaS URL, Bearer auth and the API key]
+. Click the *Verify* icon (circular arrows) next to the URL.
+. Click *Save* in the dialog, then *Save* at the bottom right of the page.
+. Open WebUI comes with a connection to `https://api.openai.com/v1` that has no key. Turn its toggle *off* and click *Save* again, so only your MaaS connection is used.
+
+Expected result: *Verify* shows *Server connection verified*, and after saving, only your MaaS connection is enabled. This proves Open WebUI reached the MaaS gateway and your key was accepted.
+
+NOTE: *OpenAI: Network Problem* usually means the key is wrong or empty, not the network. A common cause is pasting the masked value instead of using the copy icon. Copy the key again (click the eye icon to check it starts with `sk-oai-`), paste it, and verify again.
+
+That's all it takes to plug an application into MaaS: a base URL and an API key.
+
+== Exercise 4: Rename the model, chat and use RAG
+
+=== Give the model a friendly name
+
+Open WebUI shows the model by its MaaS ID, `publishers/userN/models/{model_name}`. Give it a shorter display name:
+
+. In *Admin Panel > Settings*, click *Models*.
+. Click the *pencil icon* next to `publishers/userN/models/{model_name}`.
+. Click the large model name at the top and replace it with `redhataigemma4`.
+. Scroll to the bottom of the page and click *Save & Update*.
+
+image::maas/32-owui-rename-model.jpg[Open WebUI model settings with the display name redhataigemma4]
+
+This changes only what Open WebUI displays. Requests still go to MaaS with the full model ID.
+
+=== Chat
+
+. Click *New Chat* (the pencil-and-paper icon at the top of the left sidebar).
+. Check that *`redhataigemma4`* is selected at the top left. It's your only model, so it's usually already selected.
+. Try:
++
+[source,text]
+----
+What is Kubernetes? Answer in three bullet points.
+----
++
+[source,text]
+----
+Write a Python function that returns the first n Fibonacci numbers.
+----
+
+image::maas/31-owui-chat.jpg[Open WebUI chat answering through MaaS with redhataigemma4 selected]
+
+Every request goes through MaaS and counts against your subscription's token limit.
+
+=== RAG in Open WebUI
+
+Open WebUI has RAG built in. It splits your document into chunks, embeds them with a small local model, stores them in a vector database and retrieves the relevant chunks for each question.
+
+. Start a *New Chat* with `redhataigemma4`.
+. Click *+* in the message box and choose *Upload Files*.
+. Select `acme-handbook.txt` (from Module 3).
+. Ask:
++
+[source,text]
+----
+How long is the platform team on-call rotation at Acme Robotics, and what is the weekly stipend?
+----
+
+image::maas/33-owui-rag.jpg[Open WebUI RAG answer with Retrieved 1 source and a citation chip]
+
+Expected result: after the rename, `redhataigemma4` is the selected model and *Save & Update* reports *Model updated successfully*. The chat prompts are answered. The RAG answer says 7 days and 150 USD per week and shows *Retrieved 1 source* with a citation chip; click the chip to see the passage it used. This proves a third-party application uses your governed model, through MaaS, for both chat and RAG.
+
+TIP: Bonus: the *+* menu also has *Attach Webpage*. Paste any public URL and ask questions about that page.
+
+.Troubleshooting: Open WebUI shows no models
+[%collapsible]
+====
+. In *Admin Panel > Settings > Connections*, open your connection and click *Verify*.
+. Check that the URL ends in *`/v1`* and that its host is the one the gateway command printed. Don't type it by hand: the MaaS host differs between clusters.
+. Check that the key's subscription includes your model: `/v1/models` lists only the models of the key's subscription.
+. Check the model is ready: `oc get llminferenceservice -n $NAMESPACE`.
+====
+
+== Exercise 5: Verify the connection with a wrong key (negative control)
+
+The gateway must refuse a bad key from an application exactly as it refused `curl` without one.
+
+. In *Admin Panel > Settings > Connections*, open your MaaS connection.
+. Replace the key with `sk-oai-wrong` and click the *Verify* icon. Do *not* save.
+
+Expected result: Open WebUI shows *OpenAI: Network Problem* instead of *Server connection verified*. This proves the MaaS gateway rejects an invalid key (a 401, which Open WebUI reports as a network problem), so a leaked URL alone is not enough to use your model.
+// UNVERIFIED
+
+[start=3]
+. Close the dialog without saving, or paste your real key back and click *Verify* until it shows *Server connection verified*.
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* What two values did Open WebUI need to use your model?
+* Why does Open WebUI list only your model?
+* Why does a wrong key show *Network Problem*?
+* Why should you open only your own Open WebUI?
+
+.Answer key
+[%collapsible]
+====
+* The MaaS base URL ending in `/v1`, and your `sk-oai-` API key.
+* It asks `/v1/models`, which lists only the models of the key's subscription.
+* The gateway answers 401, and Open WebUI reports a failed verification as *OpenAI: Network Problem*.
+* Authentication is disabled for the workshop, so anyone with the URL can chat with your API key and see what you configured.
+====
+
+Congratulations, you have completed the hands-on part of the workshop:
+
+[cols="3,1",options="header"]
+|===
+| Task | Status
+
+| Logged into OpenShift AI and created a project
+| Done
+
+| Deployed gemma-4-E4B-it as an LLM inference service on one GPU
+| Done
+
+| Chatted, called cluster tools via MCP, and used RAG in the AI Playground
+| Done
+
+| Published the same deployment as Models-as-a-Service
+| Done
+
+| Created a subscription with a token limit, and an API key
+| Done
+
+| Connected Open WebUI to MaaS with your key, and used chat and RAG
+| Done
+|===
+
+Proceed to xref:09-module-07-observability.adoc[Module 7: Observability (optional)], or go straight to xref:90-cleanup.adoc[Cleanup].

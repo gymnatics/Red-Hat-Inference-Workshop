@@ -1,0 +1,26 @@
+name: modules
+title: "Red Hat OpenShift AI: Model Deployment and Models-as-a-Service Workshop"
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+
+asciidoc:
+  attributes:
+    experimental: true
+    page-pagination: true
+    # A missing {attribute} becomes a warning, and the build fails on warnings.
+    attribute-missing: warn
+    # GA, TP (Technology Preview) or DP (Developer Preview) for the feature the lab teaches.
+    # MaaS and LLM inference services are the lab's subject; the AI Playground and
+    # AI asset endpoints are Technology Preview in RHOAI 3.5 (noted on index.adoc).
+    feature_maturity: 'GA'
+    # Showroom overrides these from user_data at deploy time; defaults are for local preview.
+    guid: '%GUID%'
+    cluster_domain: 'apps.cluster.example.com'
+    # Lab attributes: every name or version used on more than one page.
+    rhoai_version: '3.5'
+    model_uri: 'oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-e4b-it:3.0'
+    model_name: 'gemma-4-e4b-it'
+    repo_url: 'https://github.com/gymnatics/Red-Hat-Inference-Workshop'
+    hardware_profile: 'gpu-profile'
+    rhoai_docs: 'https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5'

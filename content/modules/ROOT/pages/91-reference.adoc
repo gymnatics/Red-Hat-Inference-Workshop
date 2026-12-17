@@ -1,0 +1,170 @@
+= Technical Reference
+:navtitle: Technical Reference
+
+== What each component contributes
+
+[cols="1,3",options="header"]
+|===
+| Component | Use it for
+
+| link:{rhoai_docs}[Red Hat OpenShift AI Self-Managed {rhoai_version} documentation^]
+| The product: projects, the deploy wizard, LLM inference services, Gen AI studio (AI asset endpoints, AI Playground, API keys) and Models-as-a-Service.
+
+| link:https://docs.redhat.com/en/documentation/red_hat_connectivity_link[Red Hat Connectivity Link documentation^]
+| The MaaS dependency that enforces API-key authentication (Authorino) and token rate limits (Limitador) on the gateway.
+
+| link:https://kserve.github.io/website/[KServe^]
+| The upstream model-serving project behind the `LLMInferenceService` resource.
+
+| link:https://docs.vllm.ai/[vLLM^]
+| The inference engine: runtime arguments such as `--enable-auto-tool-choice`, `--tool-call-parser` and `--max-model-len`.
+
+| link:https://gateway-api.sigs.k8s.io/[Kubernetes Gateway API^]
+| The `Gateway` resources `openshift-ai-inference` and `maas-default-gateway` that route traffic to models.
+
+| link:https://modelcontextprotocol.io/[Model Context Protocol^]
+| The standard the AI Playground uses to call the OpenShift MCP Server's tools.
+
+| link:https://docs.openwebui.com/[Open WebUI^]
+| The chat client you connect to MaaS in Module 6.
+
+| link:{repo_url}[Workshop repository^]
+| The Open WebUI manifest, the sample handbook, `show-urls.sh` and the facilitator scripts.
+|===
+
+== Evidence interpretation
+
+[cols="1,2,2",options="header"]
+|===
+| Topic | Supported interpretation | Required evidence
+
+| Model serving
+| The model serves requests on one GPU
+| `oc get llminferenceservice -n $(oc whoami)` shows `READY True`; the *Deployments* tab shows Ready
+
+| Tool calling
+| The model answered from live cluster data
+| *Tool response* in the Playground shows a call such as `pods_list_in_namespace`
+
+| RAG
+| The answer came from the uploaded document
+| The answer contains the handbook's made-up facts (7 days, 150 USD per week) and cites it (1 cited, 1 retrieved)
+
+| Publishing as MaaS
+| Only the route moved; the model was not redeployed
+| Same pod name and restart count before and after *Update deployment*
+
+| Subscription
+| Your model is entitled and limited
+| `basic subscription userN` is *Ready*; AI asset endpoints shows the *LLM* row
+
+| Access control
+| MaaS requires an API key
+| `401` without a key; `200` with your key
+
+| Entitlement scope
+| A key sees only its subscription's models
+| `/v1/models` with your key lists only `publishers/userN/models/{model_name}`
+
+| Rate limiting
+| The token limit is enforced
+| `429` after the limit is used up (not yet verified live in this workshop)
+
+| Application integration
+| Any OpenAI-compatible client works with a URL and a key
+| Open WebUI *Verify* shows *Server connection verified*; RAG shows *Retrieved 1 source*
+|===
+
+[#not-proven]
+== What this lab does not prove
+
+* *Tenant isolation.* Attendees are cluster-admin and members of `rhods-admins`, by facilitator decision, so they can see each other's projects, subscriptions and API keys, and could change shared platform settings. The lab makes no claim that users are isolated from each other. The xref:92-facilitator-guide.adoc#stricter-alternative[stricter alternative] shows what non-admin attendees see.
+* *Exact rate limiting.* MaaS counts token usage after each response, so the request that crosses the limit still succeeds and only the next one gets 429. A limit is a budget per window, not a hard cap per request. The 429 demo in Module 5 has not been observed in the live passes yet.
+* *A secured Playground.* In RHOAI 3.5.x the AI Playground cannot call a deployment that requires token authentication. Module 2 therefore turns token authentication off, and the AI asset endpoint is open to anything that can reach it until the model is published as MaaS.
+* *Production sizing.* One small model on one NVIDIA L4 per attendee shows the workflow. It says nothing about throughput, latency or cost for your models and traffic.
+* *Observability.* The Module 7 demo depends on dashboards the setup does not install, and it has not been observed in the live passes yet.
+* *Support status of every feature.* The AI Playground and AI asset endpoints are Technology Preview in RHOAI {rhoai_version}. Open WebUI is a community project, not a Red Hat product.
+* *The Open WebUI deployment as a pattern.* Authentication is disabled for the workshop, so anyone with the URL can use the stored API key. A real deployment needs a login in front of it.
+
+== Quick reference card
+
+=== Your info
+
+* *Username:* `_______`
+* *Password:* `________`
+* *Project name:* `user____`
+* *Subscription:* `basic subscription user____`
+
+=== Key names and URLs
+
+[cols="1,2",options="header"]
+|===
+| Item | Value
+
+| RHOAI dashboard
+| The link your instructor gave you
+
+| MaaS endpoint (for apps)
+| `https://<MaaS host>/v1`; print it with the command below
+
+| Model ID through MaaS
+| `publishers/userN/models/{model_name}`
+
+| Model resource name
+| `{model_name}`
+
+| Open WebUI display name
+| `redhataigemma4`
+|===
+
+The MaaS host and `<cluster-domain>` are different for every workshop, so don't copy them from this guide. The commands below print the real addresses for your cluster.
+
+=== Key terminal commands
+
+[source,bash,subs="attributes+"]
+----
+# Set your namespace
+export NAMESPACE=$(oc whoami)
+
+# Check your login and project
+oc whoami
+oc get project $NAMESPACE
+
+# Model status (LLM inference service deployments are LLMInferenceServices)
+oc get llminferenceservice -n $NAMESPACE
+
+# Pods in your project
+oc get pods -n $NAMESPACE
+
+# Model logs
+oc logs -n $NAMESPACE -l app.kubernetes.io/name={model_name} -c main --tail=50
+
+# Open WebUI URL
+echo "https://$(oc get route open-webui -n $NAMESPACE -o jsonpath='{.spec.host}')"
+
+# MaaS base URL for Open WebUI
+echo "https://$(oc get gateway maas-default-gateway -n openshift-ingress -o jsonpath='{.spec.listeners[0].hostname}')/v1"
+
+# All of the above in one go (Open WebUI URL, MaaS base URL, model ID), from the repository folder
+./show-urls.sh
+
+# GPU nodes
+oc get nodes -l nvidia.com/gpu.present=true
+
+# Clean up (deletes everything in your project, including Open WebUI)
+oc delete project $NAMESPACE
+----
+
+Deploy Open WebUI, from the repository folder:
+
+[source,bash]
+----
+sed "s/\${NAMESPACE}/$NAMESPACE/g" manifests/open-webui.yaml | oc apply -f -
+----
+
+== Sources and further reading
+
+* All modules: link:{rhoai_docs}[Red Hat OpenShift AI Self-Managed {rhoai_version} documentation^].
+* Open WebUI tiles (facilitator): link:https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.4/html/managing_openshift_ai/managing-applications-that-show-in-the-dashboard[Adding an application to the dashboard^] (cited from the 3.4 documentation in the original guide).
+* GPU dashboard (facilitator, Module 7): link:https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/enable-gpu-monitoring-dashboard.html[NVIDIA: Enabling the GPU Monitoring Dashboard^].
+* Platform setup scripts: link:https://github.com/jingggg-wenn/rhoai-field-source-setup-guide[rhoai-field-source-setup-guide^] and the link:https://github.com/gymnatics/RHOAI-Toolkit[RHOAI Toolkit^].

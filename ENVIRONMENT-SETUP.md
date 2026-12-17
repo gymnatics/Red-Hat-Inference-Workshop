@@ -49,7 +49,7 @@ Your cluster's web address is different for every workshop, and that's fine. The
 
 Order **Field Sourced Content - OpenShift (Shared Clusters)** from the [Red Hat Demo Platform](https://demo.redhat.com) with these settings:
 
-![Field Source order form](images/setup/img-env-provision.png)
+![Field Source order form](content/modules/ROOT/assets/images/setup/img-env-provision.png)
 
 | Field | Value | Notes |
 |-------|-------|-------|
@@ -66,7 +66,7 @@ Order **Field Sourced Content - OpenShift (Shared Clusters)** from the [Red Hat 
 
 Then turn on the workshop user interface. Leave GitOps, Lightspeed and **LiteMaaS** unchecked: this workshop uses OpenShift AI's own Models-as-a-Service, which the script sets up.
 
-![Enable workshop user interface](images/setup/img-workshop-interface.png)
+![Enable workshop user interface](content/modules/ROOT/assets/images/setup/img-workshop-interface.png)
 
 | Field | Value | Notes |
 |-------|-------|-------|

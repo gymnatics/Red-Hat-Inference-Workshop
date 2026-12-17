@@ -1,0 +1,19 @@
+site:
+  title: "Red Hat OpenShift AI: Model Deployment and Models-as-a-Service Workshop"
+  url: https://gymnatics.github.io/Red-Hat-Inference-Workshop
+  start_page: modules::index.adoc
+
+content:
+  sources:
+    - url: .
+      start_path: content
+
+ui:
+  bundle:
+    url: https://github.com/rhpds/rhdp_showroom_theme/releases/download/v2.0.3/ui-bundle.zip
+    snapshot: true
+
+# No antora.extensions: the field-content Showroom builder image has none installed.
+
+output:
+  dir: ./www
