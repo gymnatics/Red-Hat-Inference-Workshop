@@ -1,0 +1,205 @@
+= Module 5: API keys and the MaaS endpoint
+:navtitle: API keys
+
+A governed model is useful only if applications can get access without a ticket to the platform team, and lose it just as easily. *How does an application get access to a published model, and what happens when it uses too much?*
+
+In this module you look at your model's MaaS endpoint, create an API key for your subscription, reconnect the Playground through MaaS, and call the model with `curl` like any OpenAI-compatible client.
+
+.New to MaaS API keys?
+[%collapsible]
+====
+* *MaaS endpoint* — the shared URL of the MaaS gateway; the model ID in the request picks the model.
+* *API key* — a secret that starts with `sk-oai-`, created for one subscription and shown only once.
+* *Temporary key* — a key from the *Endpoints* dialog that expires after 1 hour and isn't listed on the *API keys* page.
+* *Model ID* — the name a MaaS client asks for, here `publishers/userN/models/{model_name}`.
+* *429 Too Many Requests* — the answer when a subscription's token limit is used up.
+====
+
+== Technical context
+
+The MaaS gateway authenticates each request by its `Authorization: Bearer sk-oai-…` header, looks up the key's subscription, checks that the requested model is in it, and counts the request's prompt and response tokens against the model's limit in that subscription. The OpenAI-compatible paths `/v1/models` and `/v1/chat/completions` work as with any OpenAI API, so existing clients only need a base URL and a key.
+
+`/v1/models` lists only the models of the key's subscription. Usage is counted after each response, so the request that crosses the limit still succeeds and the next one is blocked with 429 until the window moves on.
+
+== Learning objectives
+
+* Find a model's MaaS endpoint and generate a temporary key.
+* Create, copy and later revoke an API key for one subscription.
+* Reconnect the Playground through MaaS with a subscription.
+* Call the MaaS endpoint with `curl` and interpret the models list, the chat answer and a rate-limit response.
+
+== Exercise 1: Look at the MaaS endpoint
+
+. Go to *Gen AI studio > AI asset endpoints* (project `userN`).
+. In the row with use case *LLM* (`publishers/userN/models/{model_name}` underneath the name), click *View* in the *Endpoints* column.
+
+image::maas/24-maas-endpoint.jpg[MaaS Endpoints dialog with the external API endpoint, a subscription picker and the Generate API key button]
+
+You see:
+
+* *External API endpoint:* the MaaS host of your cluster, the same one you printed with `echo $MAAS_URL` in Module 4. It is the same for every published model; the model ID in the request picks the model.
+* *Subscription:* choose `basic subscription userN`.
+* *Generate API key:* creates a *temporary* key that expires after 1 hour and isn't listed on the *API keys* page. Handy for a quick test.
+
+image::maas/25-maas-temp-key.jpg[Temporary API key generated in the Endpoints dialog]
+
+Expected result: the dialog shows the External API endpoint, lets you pick `basic subscription userN`, and *Generate API key* returns a temporary key. This proves your subscription can issue keys for your model.
+
+Click *Close*. For Open WebUI, you create a proper key.
+
+== Exercise 2: Create an API key
+
+. Go to *Gen AI studio > API keys*.
+. Click *Create API key*.
+. Fill in the form:
++
+[cols="1,3",options="header"]
+|===
+| Field | What to enter
+
+| *Name*
+| `openwebui-userN`
+
+| *Description*
+| `Key for Open WebUI` (optional)
+
+| *Subscription*
+| Start typing `basic`, then pick *your own* `basic subscription userN`
+
+| *Expiration*
+| Keep the default: tomorrow (1 day). It lasts past the end of the workshop.
+|===
++
+The *Models* list confirms which models the key can use, and their token limits.
++
+image::maas/26-create-api-key.jpg[Create API key form with name, subscription and the default expiration]
+. Click *Create API key*.
+. *Copy the key now.* It starts with `sk-oai-` and is *shown only once*. The field shows a masked value, so click the *copy icon* next to the key instead of selecting the text. Paste it somewhere safe, such as a local text file; you need it in Module 6. Then click *Close*.
+
+image::maas/26b-api-key-created.jpg[API key created dialog with the masked key and its copy icon]
+
+Expected result: the form's expiration defaults to tomorrow (1 day), and after *Create API key* the dialog shows a masked key with a copy icon. Your key `openwebui-userN` is listed on the *API keys* page. This proves you hold a long-lived credential tied to your subscription.
+
+NOTE: Lost the key? You can't display it again. On the *API keys* page, use the row's kebab menu (⋮) > *Revoke*, then create a new one.
+
+== Exercise 3: Use MaaS from the Playground
+
+Reconnect the Playground through MaaS, the same way other applications reach the model:
+
+. Go to *Gen AI studio > AI asset endpoints* (project `userN`).
+. In the row with use case *LLM* (`publishers/userN/models/{model_name}` underneath the name), click *Add to playground*.
+. In *Configure playground*, both rows are named `{model_name}`. Check that the row with use case *LLM* (the MaaS one) is checked and the row with use case *chat* (the old endpoint) is unchecked.
+
+image::maas/26c-configure-playground-maas.jpg[Configure playground with the MaaS row checked and the chat row unchecked]
+
+[start=4]
+. Click *Configure*. The Playground is re-created with the new model, which takes about a minute. When you see *Playground created*, click *Go to playground*.
+. Click *Settings*. On the *Model* tab, the fields are already filled in. Check them:
+** *Model:* the `maas-vllm-inference-1/publishers/userN/models/…` entry
+** *Subscription:* `basic subscription userN`
+. Ask a question, for example `In one sentence, what is Models-as-a-Service?`
+
+image::maas/27-playground-maas.jpg[Playground answering through MaaS with the subscription selected]
+
+Expected result: in *Configure playground* the *LLM* row is already checked and the *chat* row starts unchecked. In the Playground, *Model* shows `maas-vllm-inference-1/publishers/userN/models/{model_name}`, *Subscription* shows `basic subscription userN`, and the model answers. This proves the Playground now calls your model through the MaaS gateway, with your subscription and its token limit.
+
+NOTE: The re-created Playground starts empty: the document you uploaded for RAG in Module 3 is gone. Upload it again if you want to repeat the RAG test through MaaS.
+
+== Exercise 4: Call MaaS from the command line
+
+Any OpenAI-compatible client can now use your model. In the Web Terminal, set the address again in case you opened a new terminal since Module 4, and build your model ID from your user:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+export MAAS_URL=https://$(oc get gateway maas-default-gateway -n openshift-ingress -o jsonpath='{.spec.listeners[0].hostname}')
+export MODEL_ID=publishers/$(oc whoami)/models/{model_name}
+echo $MAAS_URL $MODEL_ID
+----
+
+Expected result: it prints your MaaS URL and `publishers/userN/models/{model_name}` with your user number. This proves both values come from the cluster and your login, not from this guide.
+
+Store your key in a variable without echoing it. Paste the `sk-oai-` key at the prompt and press *Enter*:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+read -rsp 'Paste your sk-oai- key, then press Enter: ' MAAS_KEY; echo; export MAAS_KEY
+----
+
+Expected result: the prompt returns without printing the key. This keeps the key out of the screen and the shell history; the next command proves the key is valid.
+
+List the models your key can use:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\nHTTP %\{http_code}\n' $MAAS_URL/v1/models -H "Authorization: Bearer $MAAS_KEY"
+----
+
+Expected result: `HTTP 200`, and the JSON lists exactly one model, `publishers/userN/models/{model_name}` with your user number. This proves the key authenticates and that `/v1/models` shows only the models of the key's subscription, not other attendees' models.
+
+Send a chat request:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\nHTTP %\{http_code}\n' $MAAS_URL/v1/chat/completions \
+  -H "Authorization: Bearer $MAAS_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "'$MODEL_ID'", "messages": [{"role": "user", "content": "Say hello in three languages."}], "max_tokens": 100}'
+----
+
+Expected result: `HTTP 200`, and the JSON has a `choices` entry whose message greets you in three languages. This proves an application needs nothing but the MaaS URL, the model ID and an API key.
+
+In short: the key carries the identity and the subscription; the gateway checks both on every request.
+
+.Troubleshooting: MaaS returns 401 Unauthorized
+[%collapsible]
+====
+* The API key is missing, mistyped, expired or revoked. Create a new one in *Gen AI studio > API keys*.
+* In Open WebUI, a 401 shows up as *OpenAI: Network Problem* when you click *Verify*. Paste the key again.
+* The header must be `Authorization: Bearer sk-oai-…`.
+====
+
+== Exercise 5: See a rate limit in action (break and restore)
+
+Lower your own limit, use it up, then put it back.
+
+. *Break:* go to *Settings > MaaS governance*, edit *your* `basic subscription userN`, set the token limit to `100` tokens per minute, and save.
+. Run this chat request three times in a row:
++
+[source,bash,role="execute",subs="attributes+"]
+----
+for i in 1 2 3; do
+  curl -s -o /dev/null -w '%\{http_code}\n' $MAAS_URL/v1/chat/completions \
+    -H "Authorization: Bearer $MAAS_KEY" -H "Content-Type: application/json" \
+    -d '{"model": "'$MODEL_ID'", "messages": [{"role": "user", "content": "Say hello in three languages."}], "max_tokens": 100}'
+done
+----
++
+Expected result: the first request prints `200`, and a later one prints `429` (Too Many Requests). Usage is counted after each response, so the request that crosses the limit still succeeds and the next one is blocked. This proves the subscription's token limit is enforced at the gateway.
+// UNVERIFIED
+. *Restore:* edit the subscription again and set the limit back to *10000* tokens per *1 minute* before Module 6.
+
+.Troubleshooting: MaaS returns 429, or Open WebUI shows an empty answer
+[%collapsible]
+====
+Your subscription's token limit is used up. Wait a minute, or raise the limit to *10000 tokens per 1 minute* in *Settings > MaaS governance > Subscriptions*.
+====
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* What is the difference between the key from the *Endpoints* dialog and the one from the *API keys* page?
+* Which models does `/v1/models` list for your key, and why?
+* What three things does an application need to call your model through MaaS?
+* With a 100-token limit, why can the request that crosses the limit still succeed?
+
+.Answer key
+[%collapsible]
+====
+* The *Endpoints* key is temporary (1 hour) and not listed; the *API keys* key lasts until its expiration (default tomorrow), is listed, and can be revoked.
+* Only `publishers/userN/models/{model_name}`, because `/v1/models` lists only the models of the key's subscription.
+* The MaaS base URL, the model ID, and an API key for a subscription that includes the model.
+* MaaS counts usage after each response, so the next request is the one that gets 429.
+====
+
+Proceed to xref:08-module-06-open-webui.adoc[Module 6: Connect Open WebUI to MaaS].

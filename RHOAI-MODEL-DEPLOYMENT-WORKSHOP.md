@@ -1,5 +1,8 @@
 # Red Hat OpenShift AI: Model Deployment and Models-as-a-Service Workshop
 
+> [!NOTE]
+> The workshop now lives at **https://gymnatics.github.io/Red-Hat-Inference-Workshop**; this Markdown copy will be removed in a future release.
+
 > A hands-on guide for Red Hat OpenShift AI (RHOAI) 3.5. You deploy **gemma-4-E4B-it** in your own project and try it in the AI Playground (chat, MCP tools and RAG). Then you publish it through **Models-as-a-Service (MaaS)**, create a subscription and an API key, and connect **Open WebUI** to the MaaS endpoint.
 
 **Total time:** about 2 hours
@@ -89,7 +92,7 @@ For example, if you are **user 5**, then:
 
 You should now see the **OpenShift AI Dashboard** with a left sidebar showing **Projects**, **AI hub**, **Gen AI studio** and more.
 
-![OpenShift AI Dashboard](images/landing_page.jpeg)
+![OpenShift AI Dashboard](content/modules/ROOT/assets/images/landing_page.jpeg)
 
 > Can't log in? Double-check your username and password with your instructor.
 
@@ -114,11 +117,11 @@ A "project" (a Kubernetes namespace) is your workspace for model deployments, wo
 
 4. Click **"Create"** (the button turns blue a second or two after you type the name)
 
-![Create Project Dialog](images/maas/01-create-project.jpg)
+![Create Project Dialog](content/modules/ROOT/assets/images/maas/01-create-project.jpg)
 
 You land on your project `userN`, with tabs such as **Overview**, **Workbenches**, **Pipelines**, **Deployments** and **Connections**.
 
-![Your new project](images/maas/02-project-landing.jpg)
+![Your new project](content/modules/ROOT/assets/images/maas/02-project-landing.jpg)
 
 > **"Error creating project ... already exists"?** Someone (or you, in an earlier attempt) already created it. Click **Cancel**, type `userN` in the **Filter by name** box on the Projects page, and click your project to open it.
 
@@ -144,7 +147,7 @@ A **hardware profile** defines the CPU, memory and GPU given to a deployment. It
   - A node selector for GPU nodes
   - Tolerations for GPU node taints
 
-![Hardware Profile](images/Hardware_profile.png)
+![Hardware Profile](content/modules/ROOT/assets/images/Hardware_profile.png)
 
 > You don't create or change hardware profiles. You only **select** `gpu-profile` when you deploy.
 
@@ -153,7 +156,7 @@ A **hardware profile** defines the CPU, memory and GPU given to a deployment. It
 1. In your project `userN`, click the **Deployments** tab
 2. Click **"Deploy model"**
 
-![Deployments tab of your project](images/maas/03-project-deployments-tab.jpg)
+![Deployments tab of your project](content/modules/ROOT/assets/images/maas/03-project-deployments-tab.jpg)
 
 The wizard has four steps: **Model details**, **Model deployment**, **Advanced settings** and **Review**. The left sidebar now highlights **AI hub > Models**. That's normal: the wizard still deploys into your project.
 
@@ -169,7 +172,7 @@ The wizard has four steps: **Model details**, **Model deployment**, **Advanced s
 | **Name** (of the connection) | `gemma-4-e4b-it` |
 | **Model type** | `Generative AI model (Example, LLM)` |
 
-![Model details: URI of the model image](images/maas/04-deploy-uri.jpg)
+![Model details: URI of the model image](content/modules/ROOT/assets/images/maas/04-deploy-uri.jpg)
 
 > **Tip:** Copy the URI with the copy button or triple-click it. A missing character here is the most common reason a deployment never starts.
 
@@ -199,11 +202,11 @@ The **Project** field already shows `userN`. Fill in the rest:
 >
 > The wrong one is listed **first**, so read the **end** of the name before you click. If you pick P/D, the wizard creates a second `-prefill` pod that gets no GPU and crashes, and your model **never becomes Ready**. See [Troubleshooting](#model-never-ready-a--prefill-pod-keeps-crashing) if that happens.
 
-![Pick Single Node, not Single Node P/D](images/maas/05a-accelerator-single-node-vs-pd.jpg)
+![Pick Single Node, not Single Node P/D](content/modules/ROOT/assets/images/maas/05a-accelerator-single-node-vs-pd.jpg)
 
 After you pick it, the field shows the name ending in **Single Node**:
 
-![gpu-profile and the Single Node accelerator configuration](images/maas/05-deploy-gpu-accelerator.jpg)
+![gpu-profile and the Single Node accelerator configuration](content/modules/ROOT/assets/images/maas/05-deploy-gpu-accelerator.jpg)
 
 > **Why single node and one replica?** gemma-4-E4B-it fits comfortably on one GPU. Spreading one small model across several GPUs or nodes would only add overhead, so every participant gets one GPU.
 
@@ -222,7 +225,7 @@ This page decides **who can reach your model and how**. For now you'll keep it s
 | **Require token authentication** | **Uncheck it** (it starts checked). A yellow security warning appears; that's expected for now. |
 | **Add custom runtime arguments** | **Check it**, then replace the example text with the arguments below |
 
-![Advanced settings: AI asset endpoint on, MaaS off, token authentication off](images/maas/06-deploy-advanced-settings.jpg)
+![Advanced settings: AI asset endpoint on, MaaS off, token authentication off](content/modules/ROOT/assets/images/maas/06-deploy-advanced-settings.jpg)
 
 Enter each argument on its own line:
 
@@ -261,7 +264,7 @@ Check the summary:
 - **Additional runtime arguments:** 3
 - **MaaS endpoint:** No
 
-![Review page](images/maas/07-deploy-review.jpg)
+![Review page](content/modules/ROOT/assets/images/maas/07-deploy-review.jpg)
 
 Scroll down and click **"Deploy model"**.
 
@@ -269,7 +272,7 @@ Scroll down and click **"Deploy model"**.
 
 You land on your project's **Deployments** tab. The status shows **Pending**, then **Starting**, while the GPU node pulls the model image and vLLM loads the weights.
 
-![Model starting](images/maas/08-deploy-starting.jpg)
+![Model starting](content/modules/ROOT/assets/images/maas/08-deploy-starting.jpg)
 
 | Status | What It Means |
 |--------|---------------|
@@ -294,11 +297,11 @@ Because you checked **Add as AI asset endpoint**, your model is already listed f
 2. Make sure your project, `userN`, is selected in the **Project** dropdown
 3. Your model `gemma-4-e4b-it` appears with use case `chat` and status **Ready**
 
-![AI asset endpoints](images/maas/09-ai-asset-endpoints.jpg)
+![AI asset endpoints](content/modules/ROOT/assets/images/maas/09-ai-asset-endpoints.jpg)
 
 4. *(Optional)* Click **View** in the **Endpoints** column to see the URLs your model is served on: an external URL on the inference gateway and an internal cluster URL
 
-![Endpoint URLs](images/maas/09b-endpoint-urls.jpg)
+![Endpoint URLs](content/modules/ROOT/assets/images/maas/09b-endpoint-urls.jpg)
 
 ## Step 4.2: Add the Model to the Playground
 
@@ -306,7 +309,7 @@ Because you checked **Add as AI asset endpoint**, your model is already listed f
 2. In **Configure playground**, keep your model checked
 3. Click **"Create"**
 
-![Configure playground](images/maas/10-configure-playground.jpg)
+![Configure playground](content/modules/ROOT/assets/images/maas/10-configure-playground.jpg)
 
 You'll see **Creating playground**. The dashboard sets up a Playground for your project, which takes about a minute, and then opens it for you (**Gen AI studio > Playground**). The **Settings** side panel is already open on the right.
 
@@ -324,7 +327,7 @@ In two sentences, what is Red Hat OpenShift AI?
 Write a haiku about Kubernetes.
 ```
 
-![Playground chat](images/maas/11-playground-chat.jpg)
+![Playground chat](content/modules/ROOT/assets/images/maas/11-playground-chat.jpg)
 
 Under each answer you'll see the response time, the number of tokens (**T**), tokens per second, and the time to first token (**TTFT**).
 
@@ -338,7 +341,7 @@ Under each answer you'll see the response time, the number of tokens (**T**), to
 2. Check the box next to **OpenShift-MCP-Server**. If a lock icon appears in the **Auth** column, click it
 3. You'll see **Connection successful** with 12 tools active. Click **"Save"**
 
-![MCP server connected](images/maas/12-mcp-connected.jpg)
+![MCP server connected](content/modules/ROOT/assets/images/maas/12-mcp-connected.jpg)
 
 4. Ask questions that need live cluster data:
 
@@ -350,7 +353,7 @@ What pods are running in the userN namespace?
 Show me the recent events in the userN namespace.
 ```
 
-![Model answering with MCP tools](images/maas/13-mcp-chat.jpg)
+![Model answering with MCP tools](content/modules/ROOT/assets/images/maas/13-mcp-chat.jpg)
 
 Expand **Tool response** under the answer to see the raw data the model received, for example from `pods_list_in_namespace`.
 
@@ -395,7 +398,7 @@ On-call: The platform team on-call rotation is 7 days long and hands over every 
 2. Click **"Upload"** and choose `acme-handbook.txt` (look in **Downloads**)
 3. In the **Upload files** dialog, keep the default chunk settings (800 / 400) and click **"Upload"**
 
-![Upload a document to Knowledge](images/maas/14-rag-upload.jpg)
+![Upload a document to Knowledge](content/modules/ROOT/assets/images/maas/14-rag-upload.jpg)
 
 4. Wait for the green **Source uploaded** message. The file appears under **Uploaded files** and the **Knowledge** tab shows **On**
 5. *(Recommended)* Click **"New chat"** (top) and confirm **Start a new chat session**, so the earlier MCP conversation doesn't distract the model. Your settings and uploaded file are kept
@@ -405,7 +408,7 @@ On-call: The platform team on-call rotation is 7 days long and hands over every 
 How long is the platform team on-call rotation at Acme Robotics, and what is the weekly stipend?
 ```
 
-![RAG answer with citations](images/maas/15-rag-answer.jpg)
+![RAG answer with citations](content/modules/ROOT/assets/images/maas/15-rag-answer.jpg)
 
 The answer should say **7 days** and **150 USD per week**, with citation markers. Expand **cited / retrieved** to see the chunk the answer came from.
 
@@ -441,7 +444,7 @@ Publishing takes two steps, one right after the other: turn on MaaS for your dep
 3. Click **"Next"** until you reach **Advanced settings**
 4. Check **"Publish as MaaS"**
 
-![Edit: Publish as MaaS](images/maas/16-edit-publish-maas.jpg)
+![Edit: Publish as MaaS](content/modules/ROOT/assets/images/maas/16-edit-publish-maas.jpg)
 
 The **Gateway** switches to `maas-default-gateway | openshift-ingress` automatically. **Require token authentication** is greyed out because MaaS enforces API keys itself. Leave the custom runtime arguments as they are.
 
@@ -456,7 +459,7 @@ Your instructor has already created one shared **premium subscription** as a pla
 1. Go to **Settings > MaaS governance** (the last item under **Settings** in the left menu)
 2. Open the **Subscriptions** tab and click **"Create subscription"**
 
-![MaaS governance: Settings > MaaS governance, then Create subscription](images/maas/20-maas-governance-empty.jpg)
+![MaaS governance: Settings > MaaS governance, then Create subscription](content/modules/ROOT/assets/images/maas/20-maas-governance-empty.jpg)
 
 3. Fill in the form:
 
@@ -469,19 +472,19 @@ Your instructor has already created one shared **premium subscription** as a pla
 
 4. Under **Models**, click **"Add models"**. In the dialog, click **"Add model"** in the row for **your** model (project `userN`, model ID `gemma-4-e4b-it`), then click **"Add models"**. The dialog lists only models published as MaaS: if yours is missing, go back to Step 5.1 and check that it saved
 
-![Add your model to the subscription](images/maas/21-sub-add-models.jpg)
+![Add your model to the subscription](content/modules/ROOT/assets/images/maas/21-sub-add-models.jpg)
 
 5. Click **"Add token limit"** in your model's row. Set it to **10000** tokens per **1** **minute** (the dialog starts at 1000 per hour), then click **"Save"**
 
-![Token limit: 10000 per minute](images/maas/22-sub-token-limit.jpg)
+![Token limit: 10000 per minute](content/modules/ROOT/assets/images/maas/22-sub-token-limit.jpg)
 
 6. Keep **Create authorization policy** checked, then click **"Create subscription"**
 
-![Basic subscription form](images/maas/23-sub-basic-form.jpg)
+![Basic subscription form](content/modules/ROOT/assets/images/maas/23-sub-basic-form.jpg)
 
 Your subscription appears in the list with status **Ready**. The instructor's `premium subscription` shows **Failed**. That's expected: it's an empty placeholder.
 
-![Subscriptions list](images/maas/23b-subscriptions-list.jpg)
+![Subscriptions list](content/modules/ROOT/assets/images/maas/23b-subscriptions-list.jpg)
 
 > **Why 10,000 tokens per minute?** The limit counts prompt **and** response tokens. Open WebUI (Part 7) also uses tokens in the background, for example to generate chat titles and follow-up suggestions. A very low limit such as 100 tokens per minute quickly runs out, and the requests are rejected with **429 Too Many Requests**. Open WebUI then shows an empty answer.
 
@@ -496,7 +499,7 @@ Go to **Gen AI studio > AI asset endpoints** (project `userN`). Within about a m
 | `gemma-4-e4b-it` | `chat` | The original AI asset entry. It still points at the **old** URL, which now returns **404** because the route moved |
 | `gemma-4-e4b-it`, with `publishers/userN/models/gemma-4-e4b-it` underneath | `LLM` | The MaaS entry. This is the one to use from now on |
 
-![AI asset endpoints with the MaaS row](images/maas/23c-asset-endpoints-maas.jpg)
+![AI asset endpoints with the MaaS row](content/modules/ROOT/assets/images/maas/23c-asset-endpoints-maas.jpg)
 
 No **LLM** row after 2 minutes? Check that your subscription says **Ready** and lists **your** model (project `userN`), then reload the page.
 
@@ -517,7 +520,7 @@ Your model is published and in your subscription. Now look at its MaaS endpoint,
 1. Go to **Gen AI studio > AI asset endpoints** (project `userN`)
 2. In the row with use case **LLM** (`publishers/userN/models/gemma-4-e4b-it` underneath the name), click **View** in the **Endpoints** column
 
-![MaaS endpoint](images/maas/24-maas-endpoint.jpg)
+![MaaS endpoint](content/modules/ROOT/assets/images/maas/24-maas-endpoint.jpg)
 
 You see:
 
@@ -525,7 +528,7 @@ You see:
 - **Subscription:** choose `basic subscription userN`
 - **Generate API key:** creates a **temporary** key that expires after 1 hour and isn't listed on the API keys page. Handy for a quick test
 
-![Temporary API key](images/maas/25-maas-temp-key.jpg)
+![Temporary API key](content/modules/ROOT/assets/images/maas/25-maas-temp-key.jpg)
 
 Click **"Close"**. For Open WebUI, you'll create a proper key.
 
@@ -544,12 +547,12 @@ Click **"Close"**. For Open WebUI, you'll create a proper key.
 
    The **Models** list confirms which models the key can use, and their token limits.
 
-![Create API key](images/maas/26-create-api-key.jpg)
+![Create API key](content/modules/ROOT/assets/images/maas/26-create-api-key.jpg)
 
 4. Click **"Create API key"**
 5. **Copy the key now.** It starts with `sk-oai-` and is **shown only once**. Click the **copy icon** next to the key, then paste it somewhere safe, such as a local text file; you'll need it in Part 7. Then click **"Close"**
 
-![API key created](images/maas/26b-api-key-created.jpg)
+![API key created](content/modules/ROOT/assets/images/maas/26b-api-key-created.jpg)
 
 > Lost the key? You can't display it again. Delete it on the **API keys** page and create a new one.
 
@@ -561,7 +564,7 @@ Reconnect the Playground through MaaS, the same way other applications will reac
 2. In the row with use case **LLM** (`publishers/userN/models/gemma-4-e4b-it` underneath the name), click **"Add to playground"**
 3. In **Configure playground**, both rows are named `gemma-4-e4b-it`. Keep the row with use case **LLM** (the MaaS one) checked and **uncheck** the row with use case **chat** (the old endpoint)
 
-![Configure playground with the MaaS model](images/maas/26c-configure-playground-maas.jpg)
+![Configure playground with the MaaS model](content/modules/ROOT/assets/images/maas/26c-configure-playground-maas.jpg)
 
 4. Click **"Configure"**. The Playground is re-created with the new model, which takes about a minute. When you see **"Playground created"**, click **"Go to playground"**
 5. Click **Settings**. On the **Model** tab, the fields are already filled in. Check them:
@@ -571,7 +574,7 @@ Reconnect the Playground through MaaS, the same way other applications will reac
 
 > The re-created Playground starts empty: the document you uploaded for RAG in Step 4.5 is gone. Upload it again if you want to repeat the RAG test through MaaS.
 
-![Playground through MaaS](images/maas/27-playground-maas.jpg)
+![Playground through MaaS](content/modules/ROOT/assets/images/maas/27-playground-maas.jpg)
 
 The Playground now calls your model through the MaaS gateway, with your subscription and its token limit.
 
@@ -667,13 +670,13 @@ oc rollout status deployment/open-webui -n $NAMESPACE --timeout=180s
 
 It takes about a minute. You should see five lines ending in `created`, then `successfully rolled out`:
 
-![Deploy Open WebUI in the Web Terminal](images/maas/29-terminal-deploy-owui.jpg)
+![Deploy Open WebUI in the Web Terminal](content/modules/ROOT/assets/images/maas/29-terminal-deploy-owui.jpg)
 
 ## Step 7.5: Open Open WebUI
 
 In the OpenShift AI dashboard, go to **Applications > Enabled**. Find the **Open WebUI** tile whose description starts with **your** `userN:` (everyone's tiles are listed) and click **Open application**:
 
-![Open WebUI tile in Applications > Enabled](images/maas/34-enabled-open-webui-tile.jpg)
+![Open WebUI tile in Applications > Enabled](content/modules/ROOT/assets/images/maas/34-enabled-open-webui-tile.jpg)
 
 Or get the URL in the terminal:
 
@@ -708,7 +711,7 @@ Now, in Open WebUI:
    | **Auth** | `Bearer`, then paste your **`sk-oai-` API key** from Step 6.2 into the field next to it |
    | **Model IDs** | leave empty (Open WebUI lists every model your key can use) |
 
-![Add Connection](images/maas/30-owui-add-connection.jpg)
+![Add Connection](content/modules/ROOT/assets/images/maas/30-owui-add-connection.jpg)
 
 5. Click the **Verify** icon (circular arrows) next to the URL. You should see **"Server connection verified"**
    - **"OpenAI: Network Problem"** usually means the key is wrong or empty, not the network. Copy the key again (click the eye icon to check it starts with `sk-oai-`), paste it, and verify again
@@ -726,7 +729,7 @@ Open WebUI shows the model by its MaaS ID, `publishers/userN/models/gemma-4-e4b-
 3. Click the large model name at the top and replace it with `redhataigemma4`
 4. Scroll to the bottom of the page and click **"Save & Update"**. You should see **"Model updated successfully"**
 
-![Rename the model](images/maas/32-owui-rename-model.jpg)
+![Rename the model](content/modules/ROOT/assets/images/maas/32-owui-rename-model.jpg)
 
 This changes only what Open WebUI displays. Requests still go to MaaS with the full model ID.
 
@@ -744,7 +747,7 @@ What is Kubernetes? Answer in three bullet points.
 Write a Python function that returns the first n Fibonacci numbers.
 ```
 
-![Open WebUI chat through MaaS](images/maas/31-owui-chat.jpg)
+![Open WebUI chat through MaaS](content/modules/ROOT/assets/images/maas/31-owui-chat.jpg)
 
 Every request goes through MaaS and counts against your subscription's token limit.
 
@@ -761,7 +764,7 @@ Open WebUI has RAG built in. It splits your document into chunks, embeds them wi
 How long is the platform team on-call rotation at Acme Robotics, and what is the weekly stipend?
 ```
 
-![RAG in Open WebUI](images/maas/33-owui-rag.jpg)
+![RAG in Open WebUI](content/modules/ROOT/assets/images/maas/33-owui-rag.jpg)
 
 The answer shows **Retrieved 1 source** and a citation chip. Click the chip to see the passage it used.
 

@@ -1,0 +1,63 @@
+= Module 7: Observability (optional, instructor demo)
+:navtitle: Observability
+
+Shared GPUs are expensive, and a platform team has to know how busy they are before adding users or models. *How do I see what my model deployments and GPUs are doing, so I can plan capacity and set sensible token limits?*
+
+This is an instructor-led demo. You watch while the instructor walks through the dashboards.
+
+.New to OpenShift observability?
+[%collapsible]
+====
+* *User workload monitoring* — the OpenShift monitoring stack for application metrics, such as the metrics vLLM exposes.
+* *DCGM exporter* — the NVIDIA GPU Operator component that exports GPU utilization, memory and temperature.
+* *Observe > Dashboards* — the OpenShift Console page that shows metric dashboards.
+* *Observe & monitor* — the OpenShift AI dashboard section with per-deployment metrics.
+====
+
+== Technical context
+
+The facilitator's setup turns on user workload monitoring and the GPU Operator's DCGM metrics, so per-deployment metrics in the OpenShift AI dashboard work on any workshop cluster. The console dashboards for GPUs and vLLM are not installed by the setup: the GPU dashboard is added separately by following NVIDIA's instructions, and the workshop provides no vLLM dashboard.
+
+== Learning objectives
+
+* Locate per-deployment metrics in the OpenShift AI dashboard.
+* Locate GPU and model-server dashboards in the OpenShift Console, when installed.
+* Relate the metrics to capacity planning and to MaaS token limits.
+
+== Exercise 1: Walk through the dashboards (instructor)
+
+. Open the OpenShift Console.
+. Go to *Observe > Dashboards*.
+. Show the *vLLM* dashboard, if one was added: request latency, tokens per second, queue length.
+. Show the *NVIDIA DCGM Exporter* dashboard: GPU utilization, memory, temperature.
+. In the OpenShift AI dashboard, show *Observe & monitor* for per-deployment metrics.
+. Discuss how these metrics help with capacity planning, and how MaaS token limits protect shared GPUs.
+
+Expected result: *Observe & monitor* in the OpenShift AI dashboard shows metrics for the attendees' `{model_name}` deployments, and the NVIDIA DCGM Exporter dashboard shows GPU utilization rising while attendees chat. This proves the cluster collects both model and GPU metrics for capacity planning.
+// UNVERIFIED
+
+== Exercise 2: Check which console dashboards exist (negative control)
+
+. In the OpenShift Console, open *Observe > Dashboards* and open the dashboard list.
+. Search for `vLLM` and for `NVIDIA`.
+
+Expected result: the NVIDIA DCGM Exporter dashboard appears only if the facilitator installed it, and no vLLM dashboard appears unless the facilitator added one. This proves the console dashboards are an extra installation step, separate from the metrics themselves.
+// UNVERIFIED
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* Where do you find per-deployment metrics for your model?
+* Which dashboards does the workshop setup not install?
+* How do token limits relate to GPU capacity?
+
+.Answer key
+[%collapsible]
+====
+* In the OpenShift AI dashboard, under *Observe & monitor*.
+* The console's GPU (NVIDIA DCGM Exporter) dashboard and any vLLM dashboard.
+* A token limit caps how much GPU work one subscription can ask for per minute, so one client can't starve the others on shared GPUs.
+====
+
+Proceed to xref:90-cleanup.adoc[Cleanup].

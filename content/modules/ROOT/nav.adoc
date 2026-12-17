@@ -1,0 +1,21 @@
+* xref:index.adoc[Introduction]
+* xref:01-overview.adoc[Overview]
+* xref:02-details.adoc[Prerequisites]
+
+.Hands-on workshop (100 minutes)
+* xref:03-module-01-access-project.adoc[Module 1: Access OpenShift AI and create your project]
+* xref:04-module-02-deploy-model.adoc[Module 2: Deploy gemma-4-E4B-it]
+* xref:05-module-03-playground.adoc[Module 3: Try the model in the AI Playground]
+* xref:06-module-04-publish-maas.adoc[Module 4: Publish as Models-as-a-Service]
+* xref:07-module-05-api-keys.adoc[Module 5: API keys and the MaaS endpoint]
+* xref:08-module-06-open-webui.adoc[Module 6: Connect Open WebUI to MaaS]
+
+.Optional
+* xref:09-module-07-observability.adoc[Module 7: Observability (instructor demo)]
+
+.Wrap-up
+* xref:90-cleanup.adoc[Cleanup]
+* xref:91-reference.adoc[Technical Reference]
+
+.Facilitators
+* xref:92-facilitator-guide.adoc[Facilitator Guide]

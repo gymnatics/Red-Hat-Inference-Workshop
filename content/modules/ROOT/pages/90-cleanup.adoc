@@ -1,0 +1,112 @@
+= Cleanup
+:navtitle: Cleanup
+
+== Remove what you created (participants)
+
+Do this at the end of the workshop, or when your instructor asks. Work in this order: the key first, then the subscription, then the project.
+
+=== 1. Revoke your API key
+
+. Go to *Gen AI studio > API keys*.
+. In the row of `openwebui-userN`, open the kebab menu (⋮) and choose *Revoke*, then confirm.
+
+Expected result: `openwebui-userN` is no longer listed as active. Do this first: a key that's left behind works again if someone later creates a subscription with the same name.
+
+=== 2. Delete your subscription
+
+. Go to *Settings > MaaS governance > Subscriptions*.
+. Open the kebab menu (⋮) on *your own* `basic subscription userN` and delete it. Do not touch other attendees' subscriptions or the `premium subscription`.
+
+Read it back in the Web Terminal:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get maassubscription -n models-as-a-service
+----
+
+Expected result: `basic-subscription-userN` with your number is no longer listed. This proves your token quota and model access are gone.
+
+=== 3. Delete your project
+
+WARNING: This deletes everything in your project: the model deployment (and frees its GPU), the Playground and *Open WebUI*, including its chat history and settings. It cannot be undone.
+
+Look at what will be deleted first:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get llminferenceservice,deployment,route,pvc -n $(oc whoami)
+----
+
+Expected result: your `{model_name}` LLM inference service, the `open-webui` Deployment, Route and PersistentVolumeClaim, and the Playground resources. Nothing listed belongs to anyone else, because everything is in your own project.
+
+Then delete it:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc delete project $(oc whoami)
+----
+
+Expected result: `project.project.openshift.io "userN" deleted`. A minute later, `oc get project $(oc whoami)` reports `NotFound`.
+
+NOTE: Your Web Terminal keeps running after this. For cluster-admin users it lives in the `openshift-terminal` project, not in your project; the facilitator removes the terminals after the workshop.
+
+== Clean up the cluster (facilitators)
+
+Only the facilitator who prepared the cluster does this, from a cluster-admin terminal on their laptop in a checkout of this repository. Full details are in the xref:92-facilitator-guide.adoc#after-the-workshop[Facilitator Guide].
+
+*Deleting the whole RHDP environment?* Then you don't need to clean anything up. Delete it from the RHDP page.
+
+*Keeping it?* Look before you delete. List what attendees left behind and what the setup added:
+
+[source,bash]
+----
+oc get projects | grep -E '^user[0-9]+ '
+oc get maassubscription,maasauthpolicy -n models-as-a-service
+oc get devworkspace -n openshift-terminal
+oc get odhapplication -n redhat-ods-applications | grep -i open-webui
+oc get project workshop-prepull
+oc get machinesets -n openshift-machine-api
+----
+
+Then remove the shared workshop extras and stop the GPU costs. The script asks before it changes anything. It removes the Open WebUI tiles, the Web Terminals and the image pre-pull, and scales every GPU MachineSet to 0. It doesn't touch attendee projects, accounts or permissions:
+
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --users 20 --cleanup
+----
+
+Or step by step:
+
+[source,bash]
+----
+bash manifests/instructor/open-webui-tiles.sh 20 delete
+bash manifests/instructor/web-terminals.sh 20 delete
+oc delete project workshop-prepull
+oc scale machineset <gpu-machineset-name> -n openshift-machine-api --replicas=0
+----
+
+To also remove what attendees created and the permissions they were given:
+
+[source,bash]
+----
+N=20
+for i in $(seq 1 $N); do
+  oc delete project user$i --ignore-not-found
+  oc delete maassubscription basic-subscription-user$i -n models-as-a-service --ignore-not-found
+  oc delete maasauthpolicy basic-subscription-user$i-policy -n models-as-a-service --ignore-not-found
+  oc delete clusterrolebinding cluster-admin-user$i --ignore-not-found
+  oc adm groups remove-users rhods-admins user$i
+done
+----
+
+API keys belong to each attendee and are removed in *Gen AI studio > API keys*. If the environment will be used again by other people, delete it and order a new one instead.
+
+Finally, scale the CPU workers back down, to 2 or to what you ordered. If the setup script added workers, the exact commands are at the end of `setup-logs/<date-time>/spin-up-workernodes.log`:
+
+[source,bash]
+----
+oc get machinesets -n openshift-machine-api
+oc scale machineset <worker-machineset-name> -n openshift-machine-api --replicas=<number>
+----
+
+Confirm with `oc get machinesets -n openshift-machine-api` that the GPU MachineSet shows `0` desired and the worker MachineSets show the count you wanted.

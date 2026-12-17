@@ -1,0 +1,594 @@
+= Facilitator Guide
+:navtitle: Facilitator Guide
+
+For facilitators preparing a cluster for the workshop, for any number of attendees. Participants can skip this page.
+
+You order a cluster from the Red Hat Demo Platform (RHDP), then run *one script* from your laptop. The script does the rest and tells you what is ready. If you can copy and paste commands into a terminal, you can do this.
+
+*Time:* about 1 hour of setup (mostly waiting), plus 30 minutes for a dry run. Do it the day before the workshop.
+
+*The only real limit is GPUs.* Every attendee deploys their own model on one GPU. With 20 attendees you need 20 GPU nodes. The script adds them for you, as long as the cluster's AWS account allows it.
+
+Your cluster's web address is different for every workshop, and that's fine. The guide never contains it. Attendees get the dashboard link from you (the script prints it), and every other address in the guide is read from the cluster by a command.
+
+== The short version
+
+. Order the environment on RHDP and wait until it's ready.
+. On your laptop, log in as the admin user and clone this repository.
+. Run `bash manifests/instructor/setup-workshop.sh --users 20`.
+. Do a dry run as one test user, then clean it up.
+. On the workshop day, share the handout the script printed and the guide URL, link:https://gymnatics.github.io/Red-Hat-Inference-Workshop[https://gymnatics.github.io/Red-Hat-Inference-Workshop^].
+. Afterwards, clean up or delete the environment.
+
+== Capacity
+
+* *One GPU per attendee.* Each attendee deploys `{model_name}` on one GPU. For N attendees you need N free GPUs, plus one if you want your own demo model.
+* *GPU node type:* `g6.2xlarge`, 1x NVIDIA L4 with 24 GB, 8 vCPU, about $1 per hour on demand. Scale the GPU MachineSet to 0 when you're done.
+* *CPU workers:* 2 for the OpenShift AI platform, plus 1 per 10 attendees, rounded up. Each attendee adds about 1 CPU and 2 GiB (Open WebUI, Web Terminal, Playground). For 20 attendees, 4 CPU workers of type `m6a.4xlarge` (16 vCPU, 64 GiB) are recommended. The RHDP order form below uses `m5a.4xlarge`, which has the same vCPU and memory.
+* *Model image pre-pull:* about 13 minutes per new GPU node (the image is about 16 GB).
+* *A fresh GPU node* needs about 40 minutes from the scale-up until a model on it is Ready: the machine is provisioned, the NVIDIA driver installs, and the images are pulled.
+
+[cols="1,1,1,1,1",options="header"]
+|===
+| Attendees | GPU nodes (1 GPU each) | Worker count to order | GPU vCPU used | Needs "OPEN Environment"?
+
+| 5 | 5 | 3 | 40 | No
+| 10 | 10 | 3 | 80 | *Yes*
+| 15 | 15 | 4 | 120 | *Yes*
+| 20 | 20 | 4 | 160 | *Yes*
+| 25 | 25 | 5 | 200 | *Yes*
+| 30 (RHDP maximum) | 30 | 5 | 240 | *Yes*
+|===
+
+*GPU vCPU used* counts against AWS's limit for G and VT instance types. Without the OPEN environment that limit can be 64 vCPU, which is only 8 GPU nodes.
+
+*Not enough GPUs?* Pair attendees up. Give each pair one user account and set `--users` to the number of pairs. Without enough GPUs, deployments stay *Pending*. Check before the workshop:
+
+[source,bash]
+----
+oc get nodes -l nvidia.com/gpu.present=true -o custom-columns=NODE:.metadata.name,GPUS:.status.allocatable.nvidia\\.com/gpu
+----
+
+== Provision
+
+=== Order the environment
+
+Order *Field Sourced Content - OpenShift (Shared Clusters)* from the link:https://demo.redhat.com[Red Hat Demo Platform^] with these settings:
+
+image::setup/img-env-provision.png[RHDP Field Sourced Content order form with the cluster settings for the workshop]
+
+[cols="1,1,2",options="header"]
+|===
+| Field | Value | Notes
+
+| Cloud Provider
+| `aws`
+|
+
+| cluster_size
+| `multinode`
+| Not SNO.
+
+| OpenShift Version
+| `4.22`
+|
+
+| OpenShift Worker count
+| From the capacity table
+| The script adds workers if you order too few, but ordering the right number is quicker.
+
+| OpenShift Worker instance type
+| `m5a.4xlarge`
+| 16 vCPU, 64 GiB. The table assumes this size.
+
+| Enable OPEN Environment?
+| *checked*
+| Needed for more than 8 GPU nodes.
+
+| Select Base Workloads
+| *OpenShift AI* checked, Ansible Automation Platform unchecked
+|
+
+| Create users on cluster?
+| checked, your number of attendees
+| Creates `user1`..`userN`. 30 is the maximum.
+|===
+
+NOTE: Why "OPEN Environment" matters. Without it, AWS can limit G and VT instance types (the GPU nodes) to 64 vCPU in total. Each GPU node uses 8, so you'd get at most 8 GPU nodes. Extra GPU machines then stay in `Provisioning` or `Failed` with a quota error. The CPU workers are a different type and don't count toward this limit.
+
+Then turn on the workshop user interface. Leave GitOps, Lightspeed and *LiteMaaS* unchecked: this workshop uses OpenShift AI's own Models-as-a-Service, which the script sets up.
+
+image::setup/img-workshop-interface.png[RHDP order form with the workshop user interface enabled and registration open]
+
+[cols="1,1,2",options="header"]
+|===
+| Field | Value | Notes
+
+| Enable workshop user interface
+| on
+| Gives attendees a page where they get their user name and password.
+
+| Registration
+| `open`
+| Attendees register themselves.
+|===
+
+RHDP emails you when the environment is ready. Its service page shows the *OpenShift Console* URL, the *admin* user name and password (for you only), and the *user* password (for attendees).
+
+=== Prepare your terminal (once)
+
+Use a terminal on your own laptop: macOS, Linux, or WSL on Windows. *Don't use the OpenShift Web Terminal* for setup: the setup briefly restarts the cluster's networking, which can cut the Web Terminal off part-way.
+
+. *Install `oc`* if you don't have it. In the OpenShift Console, click the *?* icon (top right) > *Command Line Tools* and download it for your laptop. On macOS you can also run `brew install openshift-cli`. You also need `git`, `curl` and `python3`.
+. *Log in as the admin user.* In the OpenShift Console, logged in as the admin user from the RHDP page, click your user name (top right) > *Copy login command* > *Display Token*. Copy the line that starts with `oc login --token=...` and paste it into your terminal. `oc whoami` should print your admin user name. The login lasts about a day.
+. *Get this repository*, and run every command on this page from its folder:
++
+[source,bash,subs="attributes+"]
+----
+git clone {repo_url}.git
+cd Red-Hat-Inference-Workshop
+----
+
+=== Run the setup script
+
+*First, look without changing anything.* This is read-only and takes a few seconds:
+
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --check
+----
+
+It lists each part of the setup as `[OK]` or `[!!]`, with a `fix:` line for each problem. On a new cluster most lines are `[!!]`. That's expected.
+
+*Then set it up.* Replace `20` with your number of attendees:
+
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --users 20
+----
+
+The script shows a plan (how many workers and GPU nodes it will add) and asks `Start? [y/N]`. Type `y` and press Enter, then leave it running for 45 to 60 minutes.
+
+TIP: Keep your laptop awake. On macOS, put `caffeinate -i` in front: `caffeinate -i bash manifests/instructor/setup-workshop.sh --users 20`.
+
+*If it stops part-way* (an error, a timeout, or a dropped connection), run the *same command again*. The `[STOP]` line says what went wrong and names the step's log in `setup-logs/`. Every step is safe to repeat.
+
+*When it finishes*, it prints the same `[OK]`/`[!!]` table and an *attendee handout* with the dashboard URL, the console URL, the login provider, the user names and where to find the password. The model image pre-pull keeps running after the script ends; check again later with `--check`.
+
+NOTE: The handout's *Workshop guide* line still points at `RHOAI-MODEL-DEPLOYMENT-WORKSHOP.md` on GitHub. Share the Showroom guide URL, link:https://gymnatics.github.io/Red-Hat-Inference-Workshop[https://gymnatics.github.io/Red-Hat-Inference-Workshop^], instead.
+
+[cols="1,3",options="header"]
+|===
+| Option | What it does
+
+| `--users N`
+| Attendees `user1`..`userN`. Default: every `userN` that RHDP created.
+
+| `--gpus N`
+| GPU nodes to have ready. Default: same as `--users`. Use `--users 20 --gpus 21` for a demo model of your own.
+
+| `--check`
+| Read-only status and the attendee handout. Changes nothing.
+
+| `--skip-platform`
+| Skip the two long platform scripts. Use it when re-running after they already finished.
+
+| `--no-wait`
+| Don't wait for the GPU nodes at the end.
+
+| `--yes`
+| Don't ask `Start?`. Needed when running in the background.
+
+| `--cleanup`
+| After the workshop. See <<after-the-workshop>>.
+|===
+
+*More attendees than planned?* Run it again with the bigger `--users`. It only adds; it never removes nodes.
+
+=== What the script does
+
+[cols="1,3,2,1",options="header"]
+|===
+| Step | What | Done by | Time
+
+| 1
+| Gives every Keycloak user `cluster-admin` and adds them to `rhods-admins`, so attendees can create their own MaaS subscription
+| `setup_workshop_users_rbac.sh` (reused)
+| Seconds
+
+| 2
+| Adds CPU workers, only if you have fewer than recommended
+| `spin-up-workernodes.sh --workers <n> --no-wait` (reused)
+| 5-10 min, in the background
+
+| 3
+| Creates a GPU MachineSet and the `gpu-profile` hardware profile, renames the profile to plain `gpu-profile`, then scales the GPU MachineSet up to `--gpus`
+| `gpu_machineset_hardwareprofiles.sh` (reused), then this script
+| 15-20 min per GPU node, in the background
+
+| 4
+| Installs the operators (including the NVIDIA GPU Operator), turns on all OpenShift AI features and the MaaS gateway, installs Connectivity Link, then sets up MaaS (database, auth, rate limits)
+| `field-source-enable-all-features-35.sh`, then `field-source-setup-maas-35.sh` (reused)
+| 20-40 min
+
+| 5
+| Workshop add-ons: the inference gateway, the Web Terminal operator, the shared OpenShift MCP Server, an Open WebUI tile per attendee, the "premium subscription" placeholder, and a model image pre-pull on every GPU node
+| Files in `manifests/instructor/`
+| 2-10 min
+
+| 6
+| Waits for the GPUs, then prints the check table and the handout
+| This script
+| Up to 30 min
+|===
+
+*Reused scripts* come from link:https://github.com/jingggg-wenn/rhoai-field-source-setup-guide/tree/4d0a62aba3c7e7625816c6ff031c0e9068fd1004/scripts[jingggg-wenn/rhoai-field-source-setup-guide^], fixed at commit `4d0a62a`. The script downloads them and checks each one's SHA-256 before running it. To try a newer upstream version, set `FIELD_SOURCE_REF=<commit>`; the script then warns that it can't check the files.
+
+*Not used from that repository*, on purpose: `setup_workbench_by_users.sh` (it pre-creates `userN` projects, which would get in the way of Module 1) and `deploy-showroom.sh`.
+
+== What each piece is, and how to do it by hand
+
+Use this if you'd rather run each step yourself, or the script stops at a step and you want to see why. Set your numbers first:
+
+[source,bash]
+----
+export N=20          # attendees
+export W=4           # workers: 2 + 1 per 10 attendees, rounded up
+export FS=https://raw.githubusercontent.com/jingggg-wenn/rhoai-field-source-setup-guide/4d0a62aba3c7e7625816c6ff031c0e9068fd1004/scripts
+----
+
+=== RHOAI {rhoai_version} with Models-as-a-Service and Connectivity Link
+
+The workshop needs RHOAI {rhoai_version}.x *with* MaaS and its dependency, Red Hat Connectivity Link (RHCL), which provides the API-key auth and the token rate limiting. On an RHDP environment, the setup script's platform step runs the two field-source scripts. On another cluster, install it any way you like, for example with the link:https://github.com/gymnatics/RHOAI-Toolkit[RHOAI Toolkit^] installer, run *without* `--skip-rhcl` and `--skip-maas`.
+
+[source,bash]
+----
+curl -fsSL "$FS/field-source-enable-all-features-35.sh" | bash
+curl -fsSL "$FS/field-source-setup-maas-35.sh" | bash
+----
+
+The platform step takes 20 to 40 minutes; re-run it if it times out. Then check that MaaS is up:
+
+[source,bash]
+----
+oc get gateway -n openshift-ingress                 # expect maas-default-gateway
+oc get pods -n redhat-ai-gateway-infra              # MaaS API
+oc get namespace models-as-a-service
+----
+
+=== Users and groups
+
+Add every workshop user to the *`rhods-admins`* group. Attendees need it to open *Settings > MaaS governance* and create their own subscription. The setup script's first step does this with `setup_workshop_users_rbac.sh`, which also gives each user `cluster-admin`:
+
+[source,bash]
+----
+curl -fsSL "$FS/workshop-prep/setup_workshop_users_rbac.sh" | bash
+# or only the group, by hand:
+for i in $(seq 1 $N); do oc adm groups add-users rhods-admins user$i; done
+----
+
+All attendees share `rhods-admins`, so everyone can see everyone's subscriptions and projects. The guide tells them to always pick `basic subscription userN` and their own project.
+
+*Projects:* attendees create their own project `userN` in Module 1. Don't pre-create projects. If your installer created `user1`…`userN` projects, delete them (empty ones only):
+
+[source,bash]
+----
+for i in $(seq 1 $N); do oc delete project user$i --ignore-not-found; done
+----
+
+Check that authenticated users may create projects (the default on OpenShift):
+
+[source,bash]
+----
+oc get clusterrolebinding self-provisioners -o jsonpath='{.subjects[*].name}'   # expect system:authenticated:oauth
+----
+
+MaaS permissions come from the `rhods-admins` group, not from the project, so self-created projects work with MaaS subscriptions and API keys.
+
+=== CPU workers and the GPU hardware profile
+
+[source,bash]
+----
+curl -fsSL "$FS/workshop-prep/spin-up-workernodes.sh" | bash -s -- --workers $W     # skip if you ordered enough
+curl -fsSL "$FS/workshop-prep/gpu_machineset_hardwareprofiles.sh" | bash
+oc get machinesets -n openshift-machine-api | grep gpu        # note the GPU MachineSet name
+oc scale machineset <gpu-machineset-name> -n openshift-machine-api --replicas=$N
+----
+
+The hardware profile is named *`gpu-profile`*, with 1 GPU, at least 12 GiB memory, and the GPU node selector and tolerations. Attendees only *select* it. Give it a generic display name (no GPU model such as "(L4)"), so the guide matches every cluster:
+
+[source,bash]
+----
+oc annotate hardwareprofile gpu-profile -n redhat-ods-applications --overwrite \
+  opendatahub.io/display-name=gpu-profile \
+  opendatahub.io/description="One NVIDIA GPU for workshop model deployments."
+oc get hardwareprofile gpu-profile -n redhat-ods-applications
+----
+
+=== Inference gateway for non-MaaS deployments
+
+In Module 2, attendees deploy with *Publish as MaaS* unchecked. KServe then routes the model through the gateway `openshift-ingress/openshift-ai-inference`. Without it, the wizard shows "No Gateways found". The manifest also adds an in-cluster HTTPS listener that the Playground needs. Both values are read from the cluster: its apps domain and the certificate its routes already use.
+
+[source,bash]
+----
+export APPS_DOMAIN=$(oc get ingresscontroller default -n openshift-ingress-operator -o jsonpath='{.status.domain}')
+export CERT_SECRET=$(oc get ingresscontroller default -n openshift-ingress-operator -o jsonpath='{.spec.defaultCertificate.name}')
+sed -e "s/\${APPS_DOMAIN}/$APPS_DOMAIN/g" -e "s/\${CERT_SECRET}/${CERT_SECRET:-router-certs-default}/g" \
+  manifests/instructor/inference-gateway.yaml | oc apply -f -
+oc get gateway openshift-ai-inference -n openshift-ingress
+----
+
+=== Web Terminal operator and per-attendee terminals
+
+[source,bash]
+----
+oc apply -f manifests/instructor/web-terminal-subscription.yaml
+----
+
+Attendees open the Web Terminal in Module 1 and use it for read-back commands in every module. Because they are cluster admins, their terminals live in `openshift-terminal`, whatever project they work in. Optionally start a terminal for each attendee ahead of time, so *>_* opens straight to a prompt (about 11 seconds instead of about 35) with no *Initialize terminal* step. The script creates each terminal as that attendee (impersonation), because the console finds a terminal by its creator's user ID, and raises the idle timeout from 15m to 4h:
+
+[source,bash]
+----
+bash manifests/instructor/web-terminals.sh 20
+----
+
+A user ID exists only after the attendee's first login, so the script skips anyone who hasn't logged in yet. Run it again after everyone has logged in, and for latecomers; attendees who already have a terminal are left alone. Terminals that attendees start themselves keep the 15-minute idle timeout, so after a long pause they click *Start* again. Remove the terminals after the workshop with `bash manifests/instructor/web-terminals.sh 20 delete`.
+
+=== Shared OpenShift MCP Server
+
+One read-only MCP server for everyone, registered for the Playground's *MCP* tab as *OpenShift-MCP-Server*:
+
+[source,bash]
+----
+oc apply -f manifests/instructor/mcp-server-shared.yaml
+oc get pods -n workshop-mcp
+----
+
+If the ConfigMap `gen-ai-aa-mcp-servers` in `redhat-ods-applications` already has other entries, add the `OpenShift-MCP-Server` key instead of replacing the ConfigMap.
+
+=== Open WebUI tiles in Applications > Enabled
+
+One *Open WebUI* tile per attendee, so they can open their Open WebUI from the dashboard in Module 6. Each tile links to `https://open-webui-userN.<apps domain>`. Its description starts with `userN:`, because every tile is visible to every user.
+
+[source,bash]
+----
+bash manifests/instructor/open-webui-tiles.sh 20
+----
+
+This is an instructor step, not an attendee step. The tiles live in the shared `redhat-ods-applications` namespace and change the dashboard for everyone; one wrong edit there would break the dashboard for the whole room. The dashboard shows the tiles within about 1 to 2 minutes. A tile's link works once that attendee has deployed Open WebUI. Remove them after the workshop with `bash manifests/instructor/open-webui-tiles.sh 20 delete`.
+
+This follows Red Hat's link:https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.4/html/managing_openshift_ai/managing-applications-that-show-in-the-dashboard[Adding an application to the dashboard^] (3.4 documentation). It uses an `OdhApplication` with `spec.enable.validationConfigMap`, and the script creates that ConfigMap with `validation_result: "true"`, so attendees don't need to click *Enable* on the Explore page. The script sets `spec.endpoint` instead of `route`/`routeNamespace`: in RHOAI 3.5.x the dashboard looks up `route` in its own namespace first. The default `spec.dashboardConfig.enablement: true` is required.
+
+=== "premium subscription" placeholder
+
+One shared, intentionally empty subscription. It shows as *Failed* and can't be used for keys. That is expected; it only shows attendees that more tiers can exist:
+
+[source,bash]
+----
+oc apply -f manifests/instructor/premium-subscription.yaml
+oc get maassubscription -n models-as-a-service
+----
+
+=== Pre-pull the model image
+
+The gemma-4-E4B-it image is about 16 GB and took about 13 minutes on its first pull in testing. `manifests/instructor/model-prepull.yaml` is a DaemonSet that pulls it, and the vLLM runtime image, onto every GPU node (including ones that join later) and keeps them cached. Its pods use no GPU. The setup script applies it; by hand:
+
+[source,bash]
+----
+T=$(oc get llminferenceserviceconfig -n redhat-ods-applications -o name | grep 'kserve-config-llm-template$' | head -1)
+export VLLM_IMAGE=$(oc get -n redhat-ods-applications "$T" -o jsonpath='{.spec.template.containers[?(@.name=="main")].image}')
+export MODEL_IMAGE=registry.redhat.io/rhai/modelcar-redhatai-gemma-4-e4b-it:3.0
+sed -e "s|\${VLLM_IMAGE}|$VLLM_IMAGE|g" -e "s|\${MODEL_IMAGE}|$MODEL_IMAGE|g" \
+  manifests/instructor/model-prepull.yaml | oc apply -f -
+oc get pods -n workshop-prepull -o wide     # Running = both images cached on that node
+----
+
+Remove it after the workshop with `oc delete project workshop-prepull`.
+
+=== Observability (optional Module 7)
+
+The setup script's platform step turns on user workload monitoring and the GPU Operator's DCGM metrics, so per-deployment metrics in the dashboard work. The console dashboards are not installed:
+
+* *GPU dashboard:* follow NVIDIA's link:https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/enable-gpu-monitoring-dashboard.html[Enabling the GPU Monitoring Dashboard^]. It then shows in the Console under *Observe > Dashboards*.
+* *vLLM dashboard:* not included. Skip that step of Module 7, or add your own before the workshop.
+
+=== Check
+
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --users $N --check
+----
+
+== Dry run
+
+Walk through the guide once as `user1` before the workshop. Open the guide in a private browser window, log in to the dashboard as `user1`, and do:
+
+* Modules 1 and 2: open the Web Terminal, create the `user1` project and deploy the model (non-MaaS).
+* Module 3: chat, MCP tools and RAG in the Playground.
+* Modules 4 and 5: publish as MaaS, create the subscription and an API key, and re-add the model to the Playground through MaaS.
+* Module 6: deploy Open WebUI, connect it with the key, chat and RAG.
+
+Then *clean up `user1`*, in this order, so the real `user1` starts fresh:
+
+. *API keys:* still logged in as `user1`, revoke them on *Gen AI studio > API keys* (kebab menu ⋮ > *Revoke*). Do this first. A key that's left behind works again if someone later creates a subscription with the same name.
+. *Subscription and its policy* (in your admin terminal):
++
+[source,bash]
+----
+oc delete maassubscription basic-subscription-user1 -n models-as-a-service
+oc delete maasauthpolicy basic-subscription-user1-policy -n models-as-a-service --ignore-not-found
+----
+. *Project* (model, Playground and Open WebUI):
++
+[source,bash]
+----
+oc delete project user1
+----
+
+== Day of class
+
+. *Check everything is still ready:*
++
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --users 20 --check
+----
+. *Share the handout* the script printed (`--check` prints it again) and the guide URL. If you turned on the RHDP workshop user interface, share its link too: attendees register there and it shows them their user name and password. Give each attendee a different `userN`.
+. *After everyone has logged in once* (Module 1), optionally pre-create their Web Terminals with `bash manifests/instructor/web-terminals.sh 20`. Run it again for latecomers.
+. *During the workshop*, if an attendee's model stays *Pending*, no GPU is free: someone has deployed two models, or a GPU node is down. `--check` shows how many GPUs are ready. To see who is using them:
++
+[source,bash]
+----
+oc get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"  "}{.metadata.name}{"  "}{.status.phase}{"  "}{.spec.containers[*].resources.limits.nvidia\.com/gpu}{"\n"}{end}' | awk '$4 > 0'
+----
++
+Each line is one GPU in use: the project (`userN`), the model pod, and its state.
+
+=== Credentials handout template
+
+Provide each participant with the values below. `setup-workshop.sh --check` prints them for your cluster as the *attendee handout*:
+
+[cols="1,2",options="header"]
+|===
+| Field | Value
+
+| Workshop guide
+| link:https://gymnatics.github.io/Red-Hat-Inference-Workshop[https://gymnatics.github.io/Red-Hat-Inference-Workshop^]
+
+| OpenShift AI Dashboard URL
+| From the handout (different for every cluster)
+
+| OpenShift Console URL
+| From the handout
+
+| Login provider
+| From the handout (`rhbk` on RHDP)
+
+| Username
+| `userN`
+
+| Password
+| The user password on your RHDP service page
+
+| User number (for project)
+| `N`
+|===
+
+== RHOAI 3.5.4 notes
+
+Corrections from the live passes on RHOAI 3.5.4 (2026-12-02 and 2026-12-03), already reflected in the guide:
+
+* *Several "Single Node" accelerator entries.* On clusters upgraded across 3.5.x, the accelerator dropdown lists several "vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node" entries. Attendees pick the last one; after the deploy, the *Deployments* tab shows a *Latest* badge next to its version.
+* *11 MCP tools.* The OpenShift MCP Server shows *Connection successful* with 11 tools (an earlier version of the guide said 12).
+* *Revoke, not Delete.* The row action that removes an API key is *Revoke*.
+* *Configure playground (MaaS).* When adding the MaaS model to the Playground, the *LLM* row is pre-checked and the *chat* row already starts unchecked.
+* *MaaS host name.* The MaaS host can be `maas-gateway.apps.<domain>` rather than `maas.apps.<domain>`. The guide never hard-codes it; it reads it from `maas-default-gateway`.
+* *Endpoints dialog.* When the inference gateway has no hostname (an RHOAI-managed gateway), the AI asset *Endpoints* dialog shows only the internal URL.
+
+Known limitations in RHOAI 3.5.x:
+
+* *Token authentication and the Playground:* a deployment with *Require token authentication* can't be used from the Playground. That's why Module 2 leaves it off and Modules 4 and 5 secure the model with MaaS instead.
+* *Two AI asset rows after publishing as MaaS:* the original row keeps pointing at the old URL (404). Attendees re-add the MaaS row to the Playground (Module 5).
+* *Empty subscriptions* (like the premium placeholder) show as *Failed*.
+
+[#stricter-alternative]
+== Stricter alternative (non-admin attendees)
+
+By default the setup makes every attendee cluster-admin and a member of `rhods-admins`. That is a convenience, not a requirement. Tested on 2026-12-03:
+
+*Without cluster-admin and without `rhods-admins`*, attendees see only their own project, model and API keys, and cannot open *Settings > MaaS governance*. The instructor therefore pre-creates, for each user, a `MaaSSubscription` and a `MaaSAuthPolicy`:
+
+* the subscription owned by that user only (`owner.users: [userN]`);
+* a model reference to `userN/gemma-4-e4b-it` (namespace `userN`, name `gemma-4-e4b-it`);
+* a token limit of 10000 tokens per `1m`.
+
+The subscription turns *Active* within a minute of the attendee publishing the model as MaaS (Module 4, Exercise 1). Attendees then skip Module 4, Exercise 2 and select their pre-created subscription. Use `manifests/instructor/premium-subscription.yaml` as the starting point for the subscription. A sketch, not a tested manifest:
+
+[source,yaml]
+----
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata:
+  name: basic-subscription-user5
+  namespace: models-as-a-service
+  annotations:
+    openshift.io/display-name: basic subscription user5
+spec:
+  owner:
+    users:
+      - user5
+  priority: 10
+  modelRefs:
+    - name: gemma-4-e4b-it
+      namespace: user5
+      tokenRateLimits:
+        - limit: 10000
+          window: 1m
+----
+
+For the matching `MaaSAuthPolicy`, copy the one the dashboard created for a test subscription (`oc get maasauthpolicy <name>-policy -n models-as-a-service -o yaml`) and change its names and user.
+
+Other differences for non-admin attendees:
+
+* `oc get gateway ... -n openshift-ingress` is *Forbidden* for users who are not cluster-admin. Attendees copy the *External API endpoint* from the MaaS *Endpoints* dialog (Module 5, Exercise 1) instead, and add `/v1` for Open WebUI.
+* The Web Terminal asks for a project when it initializes, with "Create Project" as the default. Attendees pick their own `userN`. That terminal then lives in their project, so deleting the project at cleanup also ends the terminal.
+
+*`rhods-admins` only (no cluster-admin):* attendees can still create their own subscriptions and see only their own projects, but they still see all API keys and subscriptions. The same `oc get gateway` command is Forbidden, and they copy the endpoint from the *Endpoints* dialog.
+
+[#after-the-workshop]
+== After the workshop
+
+*Deleting the whole RHDP environment?* Then you don't need to clean anything up. Delete it from the RHDP page.
+
+*Keeping it?* Stop the GPU costs and remove the shared workshop extras. Look first, as on the xref:90-cleanup.adoc[Cleanup] page, then:
+
+[source,bash]
+----
+bash manifests/instructor/setup-workshop.sh --users 20 --cleanup
+----
+
+This asks before it changes anything. It removes the Open WebUI tiles, the Web Terminals and the image pre-pull, and scales every GPU MachineSet to 0. It doesn't touch attendee projects, accounts or permissions. The cleanup page lists the loop that also removes attendee projects, subscriptions, policies and permissions.
+
+Then scale the GPU MachineSet to 0 (if you didn't use `--cleanup`) and the CPU workers back to 2. If the script added workers, the commands to scale them back are at the end of `setup-logs/<date-time>/spin-up-workernodes.log`:
+
+[source,bash]
+----
+oc get machinesets -n openshift-machine-api
+oc scale machineset <gpu-machineset-name> -n openshift-machine-api --replicas=0
+oc scale machineset <worker-machineset-name> -n openshift-machine-api --replicas=<number>
+----
+
+== Troubleshooting the setup
+
+*"You are not logged in" or "Unauthorized"*::
+Your login expired. In the Console, click your user name > *Copy login command* again, paste the `oc login` line, and re-run.
+
+*"... is not a cluster-admin"*::
+You're logged in as an attendee. Log in as the admin user from the RHDP page.
+
+*"Keycloak has only X workshop users"*::
+RHDP created fewer users than `--users`. Use a smaller `--users`, or order an environment with more users.
+
+*GPU nodes don't come up* (`GPUs ready` stays below what you asked for)::
+Run `oc get machines -n openshift-machine-api | grep gpu`.
++
+* `Provisioning` for more than 20 minutes, or `Failed`: look at the reason with `oc describe machine <name> -n openshift-machine-api`. A *vCPU limit or quota* error means the OPEN environment wasn't enabled; order a new environment with it checked, or use fewer GPUs and pair attendees. *InsufficientInstanceCapacity* means AWS has no `g6.2xlarge` free in that zone right now; delete the failed machine with `oc delete machine <name> -n openshift-machine-api` and the MachineSet makes a new one.
+* `Running`, but the node doesn't count as a GPU yet: the NVIDIA driver is still installing. It takes up to 20 minutes after the node joins. Check with `oc get pods -n nvidia-gpu-operator`.
+
+*The platform step timed out*::
+Run the same command again. The operators keep installing in the background, so the second run usually gets further. Once the platform rows in `--check` are `[OK]`, add `--skip-platform` to save time.
+
+*My terminal keeps disconnecting*::
+Run the script in the background and follow its log with `nohup bash manifests/instructor/setup-workshop.sh --users 20 --yes > setup.log 2>&1 &` and then `tail -f setup.log`. Press Ctrl+C to stop watching; the script keeps running.
+
+*"Model image pre-pull: cached on 3/20 GPU nodes"*::
+Still pulling: the model image is about 16 GB. Check again in 15 minutes. Attendees can start anyway; the first model on a node without the image just takes longer to start.
+
+*An attendee sees "No Gateways found" in the deploy wizard*::
+The inference gateway is missing. Run `bash manifests/instructor/setup-workshop.sh --users 20 --skip-platform`.
+
+*An attendee's >_ asks to "Initialize terminal"*::
+Their terminal wasn't created because they hadn't logged in when you ran `web-terminals.sh`. Run `bash manifests/instructor/web-terminals.sh 20` again, or let them click *Start*.
+
+*Anything else*::
+Run `--check` and follow the `fix:` lines. Each run keeps its logs in `setup-logs/<date-time>/`, one log per step. The folder is git-ignored.

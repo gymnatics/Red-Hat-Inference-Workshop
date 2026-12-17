@@ -1,0 +1,132 @@
+= Module 1: Access OpenShift AI and create your project
+:navtitle: Access and project
+
+Everything you build today, the model, the Playground and Open WebUI, lives in one project that belongs to you. Before a team can serve a model, each user needs a place to work and a way to check what the platform did. *Where do I work in OpenShift AI, and how do I see what the dashboard created for me?*
+
+In this module you log in to the OpenShift AI dashboard, open the OpenShift Web Terminal for the read-back commands, and create your project `userN`.
+
+.New to OpenShift AI projects?
+[%collapsible]
+====
+* *Project* — a Kubernetes namespace with a display name; your workspace for model deployments, workbenches and other resources.
+* *OpenShift AI dashboard* — the web interface of Red Hat OpenShift AI, separate from the OpenShift Console.
+* *OpenShift Web Terminal* — a terminal in the OpenShift Console, already logged in as you, with `oc`, `git` and `sed`.
+* *`oc`* — the OpenShift command-line client; in this lab you use it only to read back what the dashboard did.
+====
+
+== Technical context
+
+When you create a project in the dashboard, OpenShift AI creates a namespace with the same name and labels it so the dashboard lists it. Self-service project creation is the OpenShift default (the `self-provisioners` role for authenticated users). Every later step in the dashboard creates Kubernetes resources in that namespace, so `oc get` in the Web Terminal shows the same state the dashboard shows.
+
+The Web Terminal runs as your own user, not as a shared account. For cluster-admin users like you, OpenShift always creates it in the `openshift-terminal` project, so it keeps running even if you delete your own project at the end.
+
+== Learning objectives
+
+* Log in to the OpenShift AI dashboard and switch between the dashboard and the OpenShift Console.
+* Open the OpenShift Web Terminal and confirm which user it runs as.
+* Create a project in OpenShift AI and read it back with `oc`.
+
+== Exercise 1: Log in to OpenShift AI
+
+. Open your browser and go to the *OpenShift AI Dashboard URL* from your instructor.
+. On the login page, select the login provider your instructor names (for example `rhbk`).
+. Enter your username `userN` and your password.
+. Click *Log in*.
+
+image::landing_page.jpeg[OpenShift AI dashboard after login, with Projects, AI hub and Gen AI studio in the left sidebar]
+
+Expected result: the *OpenShift AI Dashboard* opens with a left sidebar showing *Projects*, *AI hub*, *Gen AI studio* and more. This proves your account can reach OpenShift AI.
+
+NOTE: Can't log in? Double-check your username and password with your instructor.
+
+TIP: To switch between the OpenShift AI dashboard and the OpenShift Console, click the *grid icon* (3x3 squares) in the top-right corner, then select *OpenShift Console* or *Red Hat OpenShift AI*. You can also use the OpenShift Console link from the handout.
+
+== Exercise 2: Open the Web Terminal and run the pre-flight check
+
+The Web Terminal is where you read back what the dashboard created. Open it now and keep its browser tab for the rest of the workshop.
+
+. Switch to the *OpenShift Console* (grid icon > *OpenShift Console*). If it asks you to log in, use the same `userN`. If a *Welcome* dialog offers a tour, click *Skip tour*.
+. Click the *>_* icon in the top-right masthead.
+. The first time, it shows *Initialize terminal*. The project is fixed to `openshift-terminal` for cluster-admin users. Click *Start*.
+
+Expected result: a terminal pane opens at the bottom of the console with a `$` prompt after about 35 seconds (about 11 seconds if your instructor pre-created it). This proves the Web Terminal operator works for your user.
+
+TIP: New to the terminal? You only need to copy and paste. Hover over a command block in this guide and click its copy icon. Click inside the terminal and paste with *Ctrl+Shift+V* (Windows and Linux) or *Cmd+V* (Mac), or right-click > *Paste*, then press *Enter*. Run one block at a time and wait for the `$` prompt to come back before the next one.
+
+Now check who the terminal runs as:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc whoami
+----
+
+Expected result: it prints your own user, for example `user5`. This proves the terminal acts as you, so every later read-back shows what *your* account created and can see.
+
+In short: the dashboard is where you act; the Web Terminal, logged in as you, is where you check.
+
+NOTE: If you come back to the console later and the terminal pane is closed, click *>_* again. If it shows *Initialize terminal* again, click *Start*.
+
+== Exercise 3: Create your project
+
+. Back in the OpenShift AI dashboard, click *Projects* in the left sidebar. You may see other attendees' projects in the list. That's normal; you only work in your own.
+. Click *Create project*.
+. Fill in the form:
++
+[cols="1,3",options="header"]
+|===
+| Field | What to enter
+
+| *Name*
+| `userN` (for example `user5`), all lowercase. The dialog shows "The resource name will be *userN*" underneath.
+
+| *Description*
+| Leave empty
+|===
+. Click *Create*. The button turns blue a second or two after you type the name.
+
+image::maas/01-create-project.jpg[Create project dialog with the name userN and the resource name hint underneath]
+
+Expected result: the dialog shows "The resource name will be userN", and you land on your project `userN` with tabs such as *Overview*, *Workbenches*, *Pipelines*, *Deployments* and *Connections*. This proves the dashboard created a namespace you own.
+
+image::maas/02-project-landing.jpg[The new project userN with its Overview, Workbenches, Pipelines, Deployments and Connections tabs]
+
+Read it back in the Web Terminal:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get project $(oc whoami)
+----
+
+Expected result: one line with your project `userN` and status `Active`. This proves the dashboard project is a real OpenShift project named after your user, which is what every later `-n $(oc whoami)` command relies on.
+
+== Exercise 4: Try to create the same project again (negative control)
+
+Project names are unique across the cluster, so a second project with your name must be refused.
+
+. Click *Projects*, then *Create project*.
+. Enter `userN` again as the *Name* and click *Create*.
+
+Expected result: the dialog shows an error like *Error creating project ... already exists* and no second project appears. This proves a project name can belong to only one project, so nobody else can take yours once you have created it.
+// UNVERIFIED
+
+Click *Cancel*. To find your project later, type `userN` in the *Filter by name* box on the *Projects* page and click it.
+
+NOTE: If you see this error the first time you create your project, someone (or you, in an earlier attempt) already created it. Click *Cancel*, filter the *Projects* page by `userN`, and open it.
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* Which user does the Web Terminal run as, and how did you check?
+* What did the dashboard create when you clicked *Create project*, and how do you see it outside the dashboard?
+* Why does creating `userN` a second time fail?
+
+.Answer key
+[%collapsible]
+====
+* It runs as your own `userN`: `oc whoami` printed it.
+* An OpenShift project (namespace) named `userN`; `oc get project $(oc whoami)` shows it as `Active`.
+* Project names are unique in the cluster, so the second request is refused with "already exists".
+====
+
+Proceed to xref:04-module-02-deploy-model.adoc[Module 2: Deploy gemma-4-E4B-it].

@@ -1,0 +1,230 @@
+= Module 3: Try the model in the AI Playground
+:navtitle: AI Playground
+
+Before an application depends on a model, people need to try it: does it answer well, can it use tools, can it work with our own documents? Doing that in a notebook or a custom app slows a team down. *Can my team try the model, including live tools and our own documents, before any application depends on it?*
+
+In this module you use the AI Playground built into the dashboard for plain chat, then let the model call cluster tools through an MCP server, then ground its answers in a document with RAG.
+
+.New to the AI Playground?
+[%collapsible]
+====
+* *AI asset endpoint* — a model registered for use in Gen AI studio, with a use case such as `chat`.
+* *AI Playground* — the chat interface in the dashboard; it runs on a Llama Stack server created in your project.
+* *MCP (Model Context Protocol)* — an open standard that lets a model call external tools.
+* *RAG (Retrieval-Augmented Generation)* — retrieving the relevant parts of your documents and handing them to the model with your question.
+* *Chunk* — a piece of an uploaded document; RAG retrieves chunks, not whole files.
+====
+
+== Technical context
+
+Because you checked *Add as AI asset endpoint* in Module 2, your model is already listed in *Gen AI studio > AI asset endpoints*. *Add to playground* creates a Playground for your project: a Llama Stack server that calls your model's endpoint on the inference gateway.
+
+When you enable an MCP server, the Playground passes its tool list to the model. Because vLLM runs with `--enable-auto-tool-choice` and `--tool-call-parser=gemma4`, the model can answer with a tool call instead of text. The Playground runs the tool through the shared, read-only *OpenShift MCP Server* and hands the result back to the model, which then answers in plain language.
+
+When you upload a file on the *Knowledge* tab, the Playground splits it into chunks, embeds them in a vector store, and retrieves the most relevant chunks for each question. The answer then cites the chunk it used.
+
+== Learning objectives
+
+* Add a model to the AI Playground from its AI asset endpoint.
+* Change model settings and a system prompt, and read the response metrics.
+* Connect an MCP server and confirm, from the tool response, that the model used live cluster data.
+* Ground an answer in an uploaded document and check its citation.
+
+== Exercise 1: Find your AI asset endpoint
+
+. Click *Gen AI studio > AI asset endpoints*.
+. Make sure your project, `userN`, is selected in the *Project* dropdown.
+
+image::maas/09-ai-asset-endpoints.jpg[AI asset endpoints page listing gemma-4-e4b-it with use case chat and status Ready]
+
+[start=3]
+. _(Optional)_ Click *View* in the *Endpoints* column to see the URLs your model is served on: an external URL on the inference gateway and an internal cluster URL.
+
+image::maas/09b-endpoint-urls.jpg[Endpoints dialog with the external and internal URLs of the model]
+
+Expected result: your model `{model_name}` appears with use case `chat` and status *Ready*. This proves the deployment is registered as an AI asset and can be added to the Playground.
+
+NOTE: When the inference gateway has no external hostname, as with a gateway managed by RHOAI itself, the *Endpoints* dialog shows only the internal URL. The Playground calls the model from inside the cluster (the inference gateway has an in-cluster HTTPS listener for it), so the exercises still work.
+
+== Exercise 2: Create the Playground and chat
+
+. Click *Add to playground* in your model's row.
+. In *Configure playground*, keep your model checked.
+. Click *Create*.
+
+image::maas/10-configure-playground.jpg[Configure playground dialog with gemma-4-e4b-it checked]
+
+You see *Creating playground*. The dashboard sets up a Playground for your project and then opens it for you (*Gen AI studio > Playground*). The *Settings* side panel is already open on the right.
+
+TIP: If your screen is narrow, collapse the left navigation with the *☰* icon (top left) to give the Playground more room. The side panel tabs (*Model*, *Prompt*, *Knowledge*, *MCP*, *Guardrails*) scroll with the *‹ ›* arrows.
+
+Type a message and press *Enter*. Try:
+
+[source,text]
+----
+In two sentences, what is Red Hat OpenShift AI?
+----
+
+[source,text]
+----
+Write a haiku about Kubernetes.
+----
+
+image::maas/11-playground-chat.jpg[Playground chat with an answer and its response metrics]
+
+Expected result: the Playground opens about 65 to 70 seconds after you click *Create*, and the model answers each prompt. Under each answer you see the response time, the number of tokens (*T*), tokens per second, and the time to first token (*TTFT*). This proves the Playground reaches your model through its AI asset endpoint.
+
+TIP: Try the settings. In the side panel (click *Settings*, top right, if you closed it), on the *Model* tab you can change *Temperature*. On the *Prompt* tab you can set a system prompt, for example: `You explain technical concepts with a real-world analogy.`
+
+== Exercise 3: Let the model use tools (MCP)
+
+Your instructor runs a shared, read-only *OpenShift MCP Server* that can list pods, deployments, events and other cluster resources.
+
+. In the Playground side panel, open the *MCP* tab.
+. Check the box next to *OpenShift-MCP-Server*. If a lock icon appears in the *Auth* column, click it.
+. You see *Connection successful* with the number of active tools. Click *Save*.
+
+image::maas/12-mcp-connected.jpg[MCP tab with OpenShift-MCP-Server checked and Connection successful]
+
+[start=4]
+. Ask questions that need live cluster data, with your own user in place of `userN`:
++
+[source,text]
+----
+What pods are running in the userN namespace?
+----
++
+[source,text]
+----
+Show me the recent events in the userN namespace.
+----
+
+image::maas/13-mcp-chat.jpg[Model answering with live pod data, with the Tool response expanded]
+
+Expand *Tool response* under the answer to see the raw data the model received.
+
+Expected result: the MCP tab shows *Connection successful* with *11* tools active, and the answer lists your model pod. *Tool response* shows a call to `pods_list_in_namespace`. This proves the model decided to call a tool and answered from live cluster data, not from its training.
+
+The flow behind the answer:
+
+[cols="1,1,3",options="header"]
+|===
+| From | To | What happens
+
+| You
+| Playground
+| Your question, plus the list of MCP tools
+
+| Model
+| Playground
+| The model decides it needs live data and returns a tool call (`pods_list_in_namespace`)
+
+| Playground
+| OpenShift MCP Server
+| Runs the tool, read-only, against the cluster
+
+| OpenShift MCP Server
+| Model
+| The result goes back to the model
+
+| Model
+| You
+| An answer in plain language
+|===
+
+This is the job of `--enable-auto-tool-choice` and `--tool-call-parser=gemma4` from Module 2.
+
+.Troubleshooting: MCP tools not called
+[%collapsible]
+====
+* Check that the server is checked on the *MCP* tab and shows 11 tools.
+* Be explicit: `Use the available tools to list the pods in the userN namespace.`
+* Check that `--enable-auto-tool-choice` and `--tool-call-parser=gemma4` are in the deployment's runtime arguments.
+====
+
+== Exercise 4: Ground answers in a document (RAG)
+
+*First, turn MCP off.* With tools enabled, the model tends to reach for a tool instead of your document. On the *MCP* tab, uncheck *OpenShift-MCP-Server*.
+
+You use a short, made-up company handbook. The model can't know these facts, so a correct answer must come from the document.
+
+.Get `acme-handbook.txt`
+[%collapsible]
+====
+*Easiest:* open link:{repo_url}/blob/main/samples/acme-handbook.txt[`samples/acme-handbook.txt`^] in the workshop repository on GitHub and click the *Download raw file* button (the *↓* icon above the file). It saves to your *Downloads* folder.
+
+*Or create it yourself:* open a plain text editor (TextEdit on macOS: choose *Format > Make Plain Text* first; Notepad on Windows), paste this text, and save it as `acme-handbook.txt`:
+
+[source,text]
+----
+Acme Robotics Employee Handbook (excerpt)
+
+Remote work policy: Employees may work remotely up to 3 days per week. Fridays are designated "focus days" with no internal meetings.
+
+Hardware refresh: Laptops are replaced every 36 months. Request a refresh through the IT portal ticket category "HW-REFRESH".
+
+On-call: The platform team on-call rotation is 7 days long and hands over every Tuesday at 10:00 local time. On-call engineers receive a stipend of 150 USD per week.
+----
+====
+
+. Open the *Knowledge* tab in the side panel.
+. Click *Upload* and choose `acme-handbook.txt` (look in *Downloads*).
+. In the *Upload files* dialog, keep the default chunk settings (800 / 400) and click *Upload*.
+
+image::maas/14-rag-upload.jpg[Upload files dialog on the Knowledge tab with the default chunk settings]
+
+[start=4]
+. Wait for the green *Source uploaded* message. The file appears under *Uploaded files* and the *Knowledge* tab shows *On*.
+. _(Recommended)_ Click *New chat* (top) and confirm *Start a new chat session*, so the earlier MCP conversation doesn't distract the model. Your settings and uploaded file are kept.
+. Ask:
++
+[source,text]
+----
+How long is the platform team on-call rotation at Acme Robotics, and what is the weekly stipend?
+----
+
+image::maas/15-rag-answer.jpg[RAG answer citing the handbook: 7 days and 150 USD per week]
+
+Expand *cited / retrieved* to see the chunk the answer came from.
+
+Expected result: the answer says *7 days* and *150 USD per week*, with citation markers, and the citation summary reads *1 cited, 1 retrieved*. This proves the answer came from your document, because the model was never trained on these made-up facts.
+
+In short: the same model answered from its training, from live tools and from your document; only the context the Playground handed it changed.
+
+.Troubleshooting: RAG ignores the document
+[%collapsible]
+====
+Turn *off* the OpenShift-MCP-Server on the *MCP* tab. With tools enabled, the model may try a tool instead of reading the document. Also check that the *Knowledge* tab shows *On*.
+====
+
+== Exercise 5: Ask what the document does not say (negative control)
+
+A grounded assistant should not invent a policy the document doesn't contain. Ask:
+
+[source,text]
+----
+What is Acme Robotics' parental leave policy?
+----
+
+Expected result: the model says the handbook doesn't cover parental leave, or answers without citing the handbook, and does not invent an Acme Robotics policy. This proves the citations in Exercise 4 mean something: when retrieval finds nothing relevant, there is nothing to cite.
+// UNVERIFIED
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* Which runtime arguments made the MCP exercise possible?
+* How did you prove the model used live cluster data and not its training?
+* Why did you turn MCP off before the RAG question?
+* How do you know the RAG answer came from the handbook?
+
+.Answer key
+[%collapsible]
+====
+* `--enable-auto-tool-choice` and `--tool-call-parser=gemma4`.
+* *Tool response* showed a call to `pods_list_in_namespace` with your project's pods, and the answer matched it.
+* With tools enabled, the model tends to call a tool instead of reading the document.
+* The facts (7 days, 150 USD per week) are made up, so the model can't know them; the answer cited the handbook chunk (1 cited, 1 retrieved).
+====
+
+Proceed to xref:06-module-04-publish-maas.adoc[Module 4: Publish as Models-as-a-Service].

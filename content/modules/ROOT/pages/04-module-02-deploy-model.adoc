@@ -1,0 +1,330 @@
+= Module 2: Deploy gemma-4-E4B-it
+:navtitle: Deploy the model
+
+A model is only useful once it serves requests on hardware you control. Red Hat validates models and ships them as container images, so a team can deploy one by its address, with no storage credentials and no files to copy. *How do I serve a validated LLM on OpenShift AI, on exactly the GPU I intend, so that it can later be governed as a service?*
+
+In this module you deploy *gemma-4-E4B-it*, a small Gemma 4 model validated by Red Hat AI, as an LLM inference service on one GPU, and wait until it is Ready.
+
+.New to model serving on OpenShift AI?
+[%collapsible]
+====
+* *Modelcar* — a container image that holds the model weights; the deployment pulls it like any other image.
+* *LLM inference service* — the deployment method backed by the KServe `LLMInferenceService` resource; it is the one that can later be published as Models-as-a-Service.
+* *vLLM* — the open-source inference engine that loads the model onto the GPU and serves an OpenAI-compatible API.
+* *Hardware profile* — an administrator-defined bundle of CPU, memory and GPU requests, plus the node selector and tolerations that let pods run on GPU nodes.
+* *Accelerator configuration* — the vLLM runtime template for the deployment, for example single node or prefill/decode split.
+====
+
+== Technical context
+
+The model is packaged as a modelcar at `{model_uri}`, so you only need its address. The deploy wizard creates an `LLMInferenceService` in your project. KServe turns it into a vLLM pod that requests one `nvidia.com/gpu` through the `{hardware_profile}` hardware profile, lands on a GPU node through that profile's node selector and tolerations, pulls the image, and loads the weights.
+
+The wizard's *Advanced settings* decide who can reach the model. In this module you keep it private to your project: an *AI asset endpoint* for the Playground, routed through the inference gateway `openshift-ai-inference`, with token authentication off. Three vLLM runtime arguments turn on tool calling for Module 3 and cap the context window so the KV cache (the GPU memory vLLM keeps for each request's context) fits on one GPU.
+
+== Learning objectives
+
+* Identify what a hardware profile provides to a model deployment.
+* Deploy a modelcar image as an LLM inference service on one GPU with the single-node accelerator configuration.
+* Explain the three vLLM runtime arguments the workshop uses.
+* Confirm that the deployment is Ready, in the dashboard and with `oc`.
+
+== Exercise 1: Look at the GPU hardware profile (instructor demo)
+
+This is a brief demo by your instructor. Just watch.
+
+A *hardware profile* defines the CPU, memory and GPU given to a deployment. It also carries the node selector and tolerations that let pods run on GPU nodes. The instructor shows:
+
+. *Settings > Environment setup > Hardware profiles* in the dashboard.
+. The pre-created `{hardware_profile}`, which includes the GPU resource (`nvidia.com/gpu`), a node selector for GPU nodes, and tolerations for the GPU node taints.
+
+image::Hardware_profile.png[The gpu-profile hardware profile with the nvidia.com/gpu resource, node selector and toleration]
+
+Expected result: `{hardware_profile}` lists the `nvidia.com/gpu` resource, a node selector and a toleration. This proves that selecting the profile is enough to place your model on a GPU node.
+
+NOTE: You don't create or change hardware profiles. You only *select* `{hardware_profile}` when you deploy.
+
+== Exercise 2: Deploy the model with the wizard
+
+=== Open the deploy wizard from your project
+
+. In your project `userN`, click the *Deployments* tab.
+. Click *Deploy model*.
+
+image::maas/03-project-deployments-tab.jpg[The Deployments tab of project userN with the Deploy model button]
+
+The wizard has four steps: *Model details*, *Model deployment*, *Advanced settings* and *Review*. The left sidebar now highlights *AI hub > Models*. That's normal: the wizard still deploys into your project.
+
+TIP: Left the wizard by accident? Go back to *Projects > userN > Deployments* and click *Deploy model* again. Nothing is created until the last step.
+
+=== Wizard step 1: Model details
+
+[cols="1,2",options="header"]
+|===
+| Field | What to select or enter
+
+| *Model location*
+| `URI`
+
+| *URI*
+| `{model_uri}` (copy it from here)
+
+| *Create a connection to this location*
+| Leave *checked*
+
+| *Name* (of the connection)
+| `{model_name}`
+
+| *Model type*
+| `Generative AI model (Example, LLM)`
+|===
+
+image::maas/04-deploy-uri.jpg[Model details step with URI selected and the modelcar address filled in]
+
+TIP: Copy the URI with the copy button or triple-click it. A missing character here is the most common reason a deployment never starts.
+
+Click *Next*.
+
+=== Wizard step 2: Model deployment
+
+The *Project* field already shows `userN`. Fill in the rest:
+
+[cols="1,3",options="header"]
+|===
+| Field | What to select or enter
+
+| *Model deployment name*
+| `{model_name}` (all lowercase). You see this name again in Modules 4 to 6.
+
+| *Deployment method*
+| *LLM inference service* (pre-selected). Leave it. *Inference service* can't be published as MaaS.
+
+| *Hardware profile*
+| `{hardware_profile}`
+
+| *Accelerator configuration*
+| *Manual selection* (pre-selected; *Automatic* is greyed out). Pick *vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node*. *Read the warning below first.*
+
+| *Replica count*
+| `1`
+|===
+
+[CAUTION]
+====
+*Most common mistake: pick `Single Node`, NOT `Single Node P/D`.*
+
+Open the *Accelerator configuration* dropdown and type `Single Node` in its search box. You get options with almost the same name:
+
+[cols="3,2",options="header"]
+|===
+| Option | Choice
+
+| vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node *P/D (Prefill/Decode)*
+| *Wrong.* Don't pick it.
+
+| vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig *Single Node*
+| *Correct.* The name *ends* in `Single Node`.
+|===
+
+The wrong one is listed *first*, so read the *end* of the name before you click. If you pick P/D, the wizard creates a second `-prefill` pod that gets no GPU and crashes, and your model *never becomes Ready* (see Exercise 4).
+
+On clusters upgraded across several RHOAI 3.5.x releases, the list shows *several* entries named "vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node". Pick the *last* one: it is the current template, and after the deploy the *Deployments* tab shows a *Latest* badge next to its version.
+====
+
+image::maas/05a-accelerator-single-node-vs-pd.jpg[Accelerator configuration dropdown filtered by Single Node, showing the P/D option above the Single Node option]
+
+After you pick it, the field shows the name ending in *Single Node*:
+
+image::maas/05-deploy-gpu-accelerator.jpg[Model deployment step with gpu-profile and the Single Node accelerator configuration selected]
+
+NOTE: Why single node and one replica? gemma-4-E4B-it fits comfortably on one GPU. Spreading one small model across several GPUs or nodes would only add overhead, so every participant gets one GPU.
+
+Click *Next*.
+
+=== Wizard step 3: Advanced settings
+
+This page decides *who can reach your model and how*. For now you keep it simple and private to your project. You come back to this page in Module 4.
+
+[cols="1,3",options="header"]
+|===
+| Setting | What to do
+
+| *Add as AI asset endpoint*
+| *Check it* (makes the model available in the Playground)
+
+| *Use case* (appears after you check the box above)
+| Type `chat`
+
+| *Publish as MaaS*
+| *Leave unchecked* for now
+
+| *Gateway*
+| Select `openshift-ai-inference \| openshift-ingress` (the only option)
+
+| *Require token authentication*
+| *Uncheck it* (it starts checked). A yellow security warning appears; that's expected for now.
+
+| *Add custom runtime arguments*
+| *Check it*, then replace the example text with the arguments below
+|===
+
+image::maas/06-deploy-advanced-settings.jpg[Advanced settings with AI asset endpoint on, MaaS off and token authentication off]
+
+Enter each argument on its own line:
+
+[source,text]
+----
+--enable-auto-tool-choice
+--tool-call-parser=gemma4
+--max-model-len=16384
+----
+
+[cols="1,2",options="header"]
+|===
+| Argument | Purpose
+
+| `--enable-auto-tool-choice`
+| Lets the model decide when to call a tool (needed for MCP in Module 3)
+
+| `--tool-call-parser=gemma4`
+| Tells vLLM how to read Gemma 4's tool-call output
+
+| `--max-model-len=16384`
+| Caps the context window at 16K tokens, so the KV cache fits in GPU memory
+|===
+
+NOTE: Why no token authentication yet? In RHOAI {rhoai_version}, the Playground can't call a model deployment that requires a token. You secure the model properly in Modules 4 and 5, where MaaS API keys take over.
+
+Other model families use other tool-call parsers, for example `hermes` (Qwen), `llama3_json` (Llama) and `mistral` (Mistral).
+
+Click *Next*.
+
+=== Wizard step 4: Review and deploy
+
+Check the summary:
+
+* *Model deployment name:* `{model_name}`
+* *Hardware profile:* `{hardware_profile}`
+* *Accelerator configuration:* vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node. If it says *P/D (Prefill/Decode)*, click *Back* and fix it now.
+* *Replicas:* 1
+* *AI asset endpoint:* Yes, use case `chat`
+* *Token authentication:* No
+* *Additional runtime arguments:* 3
+* *MaaS endpoint:* No
+
+image::maas/07-deploy-review.jpg[Review step summarising the deployment settings]
+
+Scroll down and click *Deploy model*.
+
+Expected result: the review page lists the values above, and you land on your project's *Deployments* tab with a row for `{model_name}`. This proves the wizard created the deployment in your project with the settings you chose.
+
+== Exercise 3: Wait for the model to be Ready
+
+The status shows *Pending*, then *Starting*, while the GPU node pulls the model image and vLLM loads the weights.
+
+image::maas/08-deploy-starting.jpg[Deployments tab with the model in Starting state]
+
+[cols="1,3",options="header"]
+|===
+| Status | What it means
+
+| *Pending*
+| Waiting for a GPU node to be assigned
+
+| *Starting*
+| The image is being pulled and the model is loading
+
+| *Ready* / *Started*
+| The model is serving requests
+
+| *Failed*
+| Something went wrong (see the troubleshooting below)
+|===
+
+This takes about *6 minutes* when the image is already cached on the node. The model image is about 16 GB, so the very first pull on a node can take 10 to 15 minutes. A good moment to stretch.
+
+image::maas/08b-deploy-ready.jpg[Deployments tab with the model Ready and the Latest badge next to the template version]
+
+Read the state back in the Web Terminal:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get llminferenceservice -n $(oc whoami)
+----
+
+Expected result: one row named `{model_name}` with `READY` `True`, about 6 minutes after you clicked *Deploy model* when the image was cached. The *Deployments* tab shows the same model as Ready, with a *Latest* badge next to the template version. This proves vLLM loaded the model on a GPU and is serving.
+
+In short: you served a validated model by its image address, on one GPU picked by a hardware profile, with tool calling turned on.
+
+.Troubleshooting: model stuck in Starting or Pending
+[%collapsible]
+====
+*Cause:* no free GPU, or the first pull of the 16 GB model image is still running.
+
+* Check the pods with `oc get pods -n $(oc whoami)`. If a pod is *Pending*, there's no free GPU. Ask your instructor.
+* If the pod is *ContainerCreating* or *Init*, the image is still being pulled. Give it a few more minutes.
+====
+
+.Troubleshooting: model shows Failed, or the pod keeps restarting
+[%collapsible]
+====
+Look at the logs:
+
+[source,bash,subs="attributes+"]
+----
+oc logs -n $(oc whoami) -l app.kubernetes.io/name={model_name} -c main --tail=50
+----
+
+Common causes:
+
+* *CUDA out of memory:* edit the deployment and change `--max-model-len=16384` to `--max-model-len=8192`.
+* *Wrong hardware profile:* make sure you selected `{hardware_profile}`.
+====
+
+.Troubleshooting: "No Gateways found" in the deploy wizard
+[%collapsible]
+====
+The inference gateway for non-MaaS deployments is missing. Ask your instructor (see the Facilitator Guide, inference gateway).
+====
+
+== Exercise 4: Check for the P/D mistake (negative control)
+
+The prefill/decode (P/D) template adds a separate `-prefill` pod. That pod gets no GPU, so a P/D deployment never becomes Ready in this workshop. List your pods to confirm you avoided it:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get pods -n $(oc whoami)
+----
+
+Expected result: with *Single Node*, one model pod whose name starts with `{model_name}-kserve-` is `Running`, and no pod has `prefill` in its name. With *Single Node P/D*, a pod named `{model_name}-kserve-prefill-…` is in `CrashLoopBackOff` and its log ends with `RuntimeError: Failed to infer device type`, because the prefill pod gets no GPU. This proves the accelerator configuration, not the model, decides how many pods the deployment needs.
+// UNVERIFIED
+
+.Fix: a `-prefill` pod keeps crashing
+[%collapsible]
+====
+The quickest reliable fix is to delete the deployment and deploy again:
+
+. *Projects > userN > Deployments*, kebab menu (⋮) on `{model_name}` > *Delete*, then confirm.
+. Repeat Exercise 2. In wizard step 2, pick the option whose name *ends* in *Single Node* (see the screenshot there), and check it again on the review page.
+
+Stuck? Ask your instructor, who can also fix it in place.
+====
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* What does the `{hardware_profile}` hardware profile give your deployment?
+* Which accelerator configuration did you choose, and what goes wrong with the P/D one?
+* Why is token authentication off at this stage?
+* Which resource holds your deployment, and what does `READY True` prove?
+
+.Answer key
+[%collapsible]
+====
+* One `nvidia.com/gpu`, plus the node selector and tolerations that place the pod on a GPU node.
+* *vLLM NVIDIA CUDA GPU LLMInferenceServiceConfig Single Node* (the last one in the list on upgraded clusters, shown with the *Latest* badge). P/D adds a `-prefill` pod that gets no GPU and crashes, so the model never becomes Ready.
+* In RHOAI {rhoai_version} the Playground can't call a deployment that requires a token; MaaS API keys secure the model from Module 4 on.
+* An `LLMInferenceService` named `{model_name}` in your project; `READY True` means vLLM loaded the model and serves requests.
+====
+
+Proceed to xref:05-module-03-playground.adoc[Module 3: Try the model in the AI Playground].

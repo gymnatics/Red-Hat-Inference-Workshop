@@ -1,0 +1,16 @@
+---
+type: showroom
+
+default_width: 30
+persist_url_state: true
+
+# Guide only. The Showroom terminal is off: participants run commands as their own
+# user (userN) in the OpenShift Web Terminal, never as the Showroom ServiceAccount.
+view_switcher:
+  enabled: false
+
+# No tabs. The OpenShift Console and the OpenShift AI dashboard refuse to be framed
+# (X-Frame-Options: DENY) on a default or pre-existing cluster, so an iframe tab would
+# render blank. The guide sends participants to the URLs from the facilitator's
+# handout, which open in their own browser tabs.
+tabs: []

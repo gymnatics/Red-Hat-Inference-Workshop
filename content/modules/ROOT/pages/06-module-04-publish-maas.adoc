@@ -1,0 +1,232 @@
+= Module 4: Publish as Models-as-a-Service
+:navtitle: Publish as MaaS
+
+So far your model is reachable only through your project's Playground and endpoints, with no access control: anything that can reach the URL can use your GPU. A platform team needs one place to say who may call which model, and how much. *Can I put access control and a usage limit in front of a running model without redeploying it?*
+
+In this module you publish your deployment as Models-as-a-Service (MaaS), create your own subscription with a token rate limit, and prove that a request without an API key is refused.
+
+.New to Models-as-a-Service?
+[%collapsible]
+====
+* *Models-as-a-Service (MaaS)* — one shared, governed endpoint for every published model, where access needs an API key.
+* *Subscription* — lists models, a token limit for each model, and the groups allowed to use it.
+* *API key* — created for exactly one subscription; it can call only that subscription's models, within its limits (Module 5).
+* *Token rate limit* — the number of prompt plus response tokens a subscription may use per time window, for example 10,000 per minute.
+* *Authorization policy* — the rule, created with the subscription, that lets the subscription's groups use its models.
+====
+
+== Technical context
+
+MaaS turns a deployment into a governed service:
+
+* One shared endpoint for every published model, on the MaaS gateway `maas-default-gateway`. Its host name is read from the cluster; it is different on every cluster.
+* Access only with an *API key*.
+* Each key belongs to a *subscription*, which decides *which models* it can use and *how many tokens per minute*.
+
+[cols="1,1,2",options="header"]
+|===
+| Object | Points to | Decides
+
+| API key (`sk-oai-…`)
+| One subscription
+| Who is calling
+
+| Subscription
+| Models, each with a token rate limit
+| What the key may call, and how much
+
+| Subscription owner groups
+| User groups, here `rhods-admins`
+| Who may create keys for the subscription
+|===
+
+Red Hat Connectivity Link does the enforcement on the MaaS gateway: Authorino checks the API key and Limitador counts tokens against the subscription's limit.
+
+Publishing takes two steps, one right after the other: turn on MaaS for your deployment (Exercise 1), then create a subscription that includes your model (Exercise 2). Your MaaS endpoint appears once both are done. You don't redeploy anything: only the route moves from the inference gateway to the MaaS gateway.
+
+== Learning objectives
+
+* Publish an existing LLM inference service as MaaS and confirm the model pod was not restarted.
+* Create a subscription with a group, a model and a token rate limit.
+* Explain why the dashboard now lists the model twice.
+* Show that the MaaS endpoint refuses a request without an API key.
+
+== Exercise 1: Publish the deployment as MaaS
+
+Note your model pod's name and restart count before the change:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get pods -n $(oc whoami)
+----
+
+Expected result: one `Running` pod whose name starts with `{model_name}-kserve-`. Note its full *NAME* and its *RESTARTS* count; you compare them after publishing.
+
+Now publish:
+
+. Go to *Projects > userN*, *Deployments* tab.
+. Click the *kebab menu (⋮)* at the end of your model's row and choose *Edit*.
+. Click *Next* until you reach *Advanced settings*.
+. Check *Publish as MaaS*.
+
+image::maas/16-edit-publish-maas.jpg[Advanced settings while editing, with Publish as MaaS checked and the gateway switched to maas-default-gateway]
+
+The *Gateway* switches to `maas-default-gateway | openshift-ingress` automatically. *Require token authentication* is greyed out because MaaS enforces API keys itself. Leave the custom runtime arguments as they are.
+
+[start=5]
+. Click *Next*, check the review page (*MaaS endpoint: Yes*), then click *Update deployment*.
+
+Read the pods back:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get pods -n $(oc whoami)
+----
+
+Expected result: the same pod *NAME* and the same *RESTARTS* count as before the edit, still `Running`. This proves publishing as MaaS moved only the route to the MaaS gateway; the model was not restarted or redeployed.
+
+Check that MaaS now has a reference to your model:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get maasmodelref -n $(oc whoami)
+----
+
+Expected result: one MaaSModelRef is listed for your model. This proves the dashboard registered your deployment with MaaS; it still needs a subscription before anyone can call it.
+
+Go straight on to Exercise 2.
+
+== Exercise 2: Create your basic subscription
+
+Your instructor has already created one shared *premium subscription* as a placeholder, to show that several tiers can exist. It is intentionally empty (no models), so it shows a *Failed* status and you can't create keys for it. You create your own *basic subscription userN*.
+
+. Go to *Settings > MaaS governance* (the last item under *Settings* in the left menu).
+. Open the *Subscriptions* tab and click *Create subscription*.
++
+image::maas/20-maas-governance-empty.jpg[Settings > MaaS governance, Subscriptions tab with the Create subscription button]
+. Fill in the form:
++
+[cols="1,3",options="header"]
+|===
+| Field | What to enter
+
+| *Name*
+| `basic subscription userN` (the resource name becomes `basic-subscription-userN`)
+
+| *Description*
+| Optional
+
+| *Priority*
+| `10` (the form starts at `0`; higher numbers take precedence when you belong to more than one subscription)
+
+| *Groups*
+| `rhods-admins`
+|===
+. Under *Models*, click *Add models*. In the dialog, click *Add model* in the row for *your* model (project `userN`, model ID `{model_name}`), then click *Add models*. The dialog lists only models published as MaaS: if yours is missing, go back to Exercise 1 and check that it saved.
++
+image::maas/21-sub-add-models.jpg[Add models dialog with the Add model button in the row for project userN]
+. Click *Add token limit* in your model's row. The dialog starts at 1000 tokens per 1 hour. Set it to *10000* tokens per *1* *minute*, then click *Save*.
++
+image::maas/22-sub-token-limit.jpg[Token limit dialog set to 10000 tokens per 1 minute]
+. Keep *Create authorization policy* checked, then click *Create subscription*.
++
+image::maas/23-sub-basic-form.jpg[Completed basic subscription form with priority 10, group rhods-admins, your model and the token limit]
+
+image::maas/23b-subscriptions-list.jpg[Subscriptions list with basic subscription userN Ready and premium subscription Failed]
+
+Expected result: the token-limit dialog opened with 1000 per 1 hour, and your `basic subscription userN` appears in the list with status *Ready* straight away. The instructor's `premium subscription` shows *Failed*; that's expected, it is an empty placeholder. This proves your subscription is valid: it names a published model, a group and a limit.
+
+Read it back:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc get maassubscription -n models-as-a-service
+----
+
+Expected result: the list includes `basic-subscription-userN` with your user number, next to `premium-subscription` and other attendees' subscriptions. This proves the dashboard form created a `MaaSSubscription` resource in the shared `models-as-a-service` namespace.
+
+NOTE: Why 10,000 tokens per minute? The limit counts prompt *and* response tokens. Open WebUI (Module 6) also uses tokens in the background, for example to generate chat titles and follow-up suggestions. A very low limit such as 100 tokens per minute quickly runs out, and requests are rejected with *429 Too Many Requests*. Open WebUI then shows an empty answer.
+
+IMPORTANT: All attendees are in the same group (`rhods-admins`), so you can see everyone's subscriptions in dropdowns. Always pick *your own* `basic subscription userN`.
+
+== Exercise 3: See what changed in AI asset endpoints
+
+Go to *Gen AI studio > AI asset endpoints* (project `userN`). It now shows *two rows*, both named `{model_name}`:
+
+[cols="2,1,3",options="header",subs="attributes+"]
+|===
+| Row | Use case | What it is
+
+| `{model_name}`
+| `chat`
+| The original AI asset entry. It still points at the *old* URL, which now returns *404* because the route moved.
+
+| `{model_name}`, with `publishers/userN/models/{model_name}` underneath
+| `LLM`
+| The MaaS entry. This is the one to use from now on.
+|===
+
+image::maas/23c-asset-endpoints-maas.jpg[AI asset endpoints with a second row, use case LLM, publishers/userN/models/gemma-4-e4b-it]
+
+Expected result: a second row with use case *LLM* and `publishers/userN/models/{model_name}` underneath the name. This proves MaaS lists your model now that a subscription includes it.
+
+Nothing was deleted. The dashboard simply lists the model once as a project AI asset and once as a MaaS model. The MaaS row has its own *Endpoints* dialog with the shared MaaS URL and a subscription picker (Module 5).
+
+NOTE: The Playground you created in Module 3 still points at the old URL, so it stops answering ("Server error" or no answer). You reconnect it through MaaS in Module 5.
+
+.Troubleshooting: no MaaS (LLM) row, or no MaaS model to add to the Playground
+[%collapsible]
+====
+*Cause:* you published the model as MaaS (Exercise 1) but haven't created your subscription yet, or it doesn't include your model. MaaS lists a model only once a subscription includes it.
+
+*Fix:* do Exercise 2. Then check:
+
+* *Settings > MaaS governance > Subscriptions* shows `basic subscription userN` with status *Ready*.
+* Its *Models* column shows 1. Click the subscription and check that the model is *yours* (project `userN`), not another attendee's.
+* In the deployment's review page (kebab menu ⋮ > *Edit*, click *Next* to the end), *MaaS endpoint* says *Yes*.
+
+Then reload *Gen AI studio > AI asset endpoints*. The *LLM* row shows up within about a minute.
+====
+
+== Exercise 4: Call MaaS without a key (negative control)
+
+The MaaS gateway must refuse a caller that has no API key. Read the MaaS address from the cluster, so you don't need to type your cluster's domain:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+export MAAS_URL=https://$(oc get gateway maas-default-gateway -n openshift-ingress -o jsonpath='{.spec.listeners[0].hostname}')
+echo $MAAS_URL
+----
+
+Expected result: `echo` prints `https://` followed by the MaaS host of your cluster, for example `https://maas.apps.<cluster-domain>` or `https://maas-gateway.apps.<cluster-domain>`. This proves you have the address applications use; never hard-code it, because it differs between clusters.
+
+Now call it without a key:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -o /dev/null -w '%\{http_code}\n' $MAAS_URL/v1/models
+----
+
+Expected result: `401`. This proves the MaaS gateway refuses requests without an API key, even though the model behind it is running and published.
+
+In short: the same pod now sits behind a gateway that asks *who* is calling and counts *how much*.
+
+== Evidence checkpoint
+
+Before continuing, verify that you can answer:
+
+* What changed, and what did not, when you published the deployment as MaaS?
+* What three things does your subscription define?
+* Why does the dashboard list your model twice, and which row do you use now?
+* What does the `401` prove?
+
+.Answer key
+[%collapsible]
+====
+* The route moved from `openshift-ai-inference` to `maas-default-gateway`; the pod name and restart count stayed the same.
+* Who may use it (group `rhods-admins`), which models (your `{model_name}`), and how much (10,000 tokens per 1 minute).
+* One row is the original AI asset (use case `chat`, old URL, now 404); the other is the MaaS model (use case `LLM`). Use the `LLM` row.
+* The MaaS gateway refuses a request with no API key, so access to the model now requires a key.
+====
+
+Proceed to xref:07-module-05-api-keys.adoc[Module 5: API keys and the MaaS endpoint].
